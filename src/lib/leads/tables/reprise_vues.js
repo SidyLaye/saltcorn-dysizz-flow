@@ -36,7 +36,7 @@ const rafraichirVues = async ({ workflow, etapes, suivi = {}, api }) => {
     const c = parNom[n];
     try {
       const resultat = await bloc.run({ table: c.table, cle: c.cle, requete: c.requete,
-        cles: null, supprimer: true, delai_s: 300 }, {}, api);
+        cles: null, supprimer: true, delai_s: 300, lecture_sans_delai: c.lecture_sans_delai === true }, {}, api);
       rapport.etapes.push({ nom: n, resultat });
       rapport.terminees++;
       suivi.fait++;

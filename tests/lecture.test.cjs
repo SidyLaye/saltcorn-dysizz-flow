@@ -8,9 +8,10 @@ const { Pool } = require("pg");
 const SCHEMA = `dzf_test_${process.pid}`;
 const pool = new Pool({ max: 3, connectionTimeoutMillis: 3000 });
 let tenant = SCHEMA;
+let racine = "public";
 const fakeDb = {
   getTenantSchema: () => tenant,
-  connectObj: { default_schema: "public" },
+  connectObj: { get default_schema() { return racine; } },
   getClient: () => pool.connect(),
   query: (sql, p) => pool.query(sql, p),
 };
@@ -19,10 +20,12 @@ const TABLES = { vue: { name: "vue", ...champs(["id", "cle", "total", "dernier",
 const orig = Module._load;
 Module._load = function (req, ...rest) {
   if (req === "@saltcorn/data/db") return fakeDb;
+  if (req === "@saltcorn/data/models/table") return { findOne: ({ name }) => TABLES[name] || null };
   if (req.startsWith("@saltcorn/")) return class {};
   return orig.call(this, req, ...rest);
 };
 const { BLOCKS } = require("../src/blocks");
+const { toAction } = require("../src/engine");
 const bloc = BLOCKS.find((b) => b.name === "dzf_table_lecture");
 const api = { user: { role_id: 1 }, Table: { findOne: ({ name }) => TABLES[name] || null } };
 const run = (p) => bloc.run({ table: "vue", cle: "cle", supprimer: true, delai_s: 10, ...p }, {}, api);
@@ -88,8 +91,22 @@ const REQ = "select c.id as cle, sum(v.n)::int as total, max(v.le) as dernier, '
     await assert.rejects(() => bloc.run({ table: "sans_unique", cle: "cle", requete: REQ }, {}, api), /doit être unique/);
     await assert.rejects(() => bloc.run({ table: "vue", cle: "cle", requete: REQ }, {}, { ...api, user: { role_id: 40 } }), /administrateurs/);
 
+    // Le SELECT en arrière-plan peut passer ses délais habituels sur le tenant racine.
+    racine = SCHEMA;
+    const long = {
+      table: "vue", cle: "cle", supprimer: false, delai_s: 1, delai_max: 0.1,
+      requete: "select 99 as cle, current_setting('statement_timeout') as note from pg_sleep(1.2)",
+    };
+    const action = toAction(bloc);
+    await assert.rejects(() => action.run({ configuration: { ...long, delai_max: 2 }, user: api.user }), /statement timeout/);
+    const sansDelai = await action.run({ configuration: { ...long, lecture_sans_delai: true }, user: api.user });
+    assert.strictEqual(sansDelai.lecture.lignes, 1);
+    assert.strictEqual((await q(`select note from "${SCHEMA}".vue where cle=99`)).rows[0].note, "0");
+    racine = "public";
+
     /* autre tenant : pas de lecture hors de son schéma */
     tenant = "client_b";
+    assert.strictEqual(bloc.sansDelai({ lecture_sans_delai: true }), false, "option inactive hors du tenant racine");
     await assert.rejects(() => run({ requete: `select id as cle from "${SCHEMA}".client` }), /son tenant|tenant racine/);
     tenant = SCHEMA;
     console.log("table de lecture OK : calcul, écritures minimales, retraits, clés ciblées, requête limitée par $1, lecture seule, refus");

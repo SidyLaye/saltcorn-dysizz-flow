@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.3 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.4 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.3" : "dev";
+    var VERSION2 = true ? "2.30.4" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -530,7 +530,8 @@ var require_engine = __commonJS({
         for (let attempt = 1; attempt <= tries; attempt++) {
           try {
             const p = resolveParams(b, configuration, ctx);
-            const res = await withTimeout(Promise.resolve(b.run(p, ctx, makeApi({ user, req, table, mode, out }))), +configuration.delai_max || b.timeout || 30, b.label);
+            const delai = b.sansDelai?.(p) ? 0 : +configuration.delai_max || b.timeout || 30;
+            const res = await withTimeout(Promise.resolve(b.run(p, ctx, makeApi({ user, req, table, mode, out }))), delai, b.label);
             await record(b.name, Date.now() - t0, true);
             if (b.log || configuration.journaliser) await journal({ bloc: b.name, ok: true, duree_ms: Date.now() - t0, message: summarize(res) });
             if (res && res.__saltcorn) {
@@ -101957,6 +101958,7 @@ var require_extras = __commonJS({
       }
     };
     var kv = () => require_controle().kv;
+    var lectureSansDelai = (p) => p.lecture_sans_delai === true && require_garde().estRacine();
     var donnees = [
       {
         name: "dzf_table_obtenir",
@@ -102099,6 +102101,7 @@ var require_extras = __commonJS({
         icon: "fas fa-layer-group",
         output: "lecture",
         timeout: 120,
+        sansDelai: lectureSansDelai,
         description: "Recalcule une table \xE0 partir d'une requ\xEAte SELECT (jointures, derni\xE8res valeurs, regroupements) et n'\xE9crit que les lignes qui ont chang\xE9. Les pages lisent ensuite cette table, vite et sans calcul dans le navigateur. R\xE9serv\xE9 aux admins.",
         params: [
           { name: "table", label: "Table \xE0 tenir \xE0 jour", type: "table", required: true },
@@ -102106,7 +102109,14 @@ var require_extras = __commonJS({
           { name: "requete", label: "Requ\xEAte SELECT", type: "code", required: true, raw: true, help: "Ses colonnes portent les noms des champs de la table ; les autres sont ignor\xE9es." },
           { name: "cles", label: "Seulement ces cl\xE9s (facultatif)", help: "Liste ou texte s\xE9par\xE9 par des virgules. Vide = tout recalculer. Si la requ\xEAte contient $1, elle re\xE7oit cette liste (ou null = tout) pour ne lire que ce qui est utile : gros volumes." },
           { name: "supprimer", label: "Retirer les lignes absentes du r\xE9sultat (calcul complet)", type: "bool", default: true },
-          { name: "delai_s", label: "Temps max (secondes)", type: "int", default: 30 }
+          { name: "delai_s", label: "Temps max (secondes)", type: "int", default: 30 },
+          {
+            name: "lecture_sans_delai",
+            label: "Calcul sans d\xE9lai maximal",
+            type: "bool",
+            default: false,
+            help: "R\xE9serv\xE9 au tenant racine. Le SELECT peut finir en arri\xE8re-plan. Les \xE9critures restent limit\xE9es par le temps max."
+          }
         ],
         run: async (p, ctx, api) => {
           if (api.user && api.user.role_id !== 1) throw Object.assign(new Error("r\xE9serv\xE9 aux administrateurs"), { permanent: true });
@@ -102134,7 +102144,18 @@ var require_extras = __commonJS({
       if (typeof cles === "string") cles = cles.split(",").map((s) => s.trim()).filter(Boolean);
       if (cles != null && !Array.isArray(cles)) cles = [cles];
       cles = cles && cles.length ? cles.slice(0, 5e3).map(String) : null;
-      return { sql, table: t.name, champs, cle, cles, parametre: /\$1\b/.test(sql), supprimer: p.supprimer !== false && !cles, delai: Math.max(1, Math.min(300, +p.delai_s || 30)) };
+      const delai = Math.max(1, Math.min(300, +p.delai_s || 30));
+      return {
+        sql,
+        table: t.name,
+        champs,
+        cle,
+        cles,
+        parametre: /\$1\b/.test(sql),
+        supprimer: p.supprimer !== false && !cles,
+        delai,
+        delaiLecture: lectureSansDelai(p) ? 0 : delai
+      };
     };
     var tenirLecture = async (job) => {
       const db = require("@saltcorn/data/db");
@@ -102145,7 +102166,7 @@ var require_extras = __commonJS({
       const client = await db.getClient();
       try {
         await client.query("begin read only");
-        await client.query(`set local statement_timeout = ${job.delai * 1e3}`);
+        await client.query(`set local statement_timeout = ${job.delaiLecture * 1e3}`);
         await client.query(`set local search_path to ${q(schema)}`);
         const r = job.parametre ? await client.query(`select * from (${job.sql}) as q`, [job.cles]) : await client.query(`select * from (${job.sql}) as q${job.cles ? ` where q.${q(job.cle)}::text = any($1)` : ""}`, job.cles ? [job.cles] : []);
         await client.query("commit");
@@ -102601,7 +102622,8 @@ var require_reprise_vues = __commonJS({
             requete: c.requete,
             cles: null,
             supprimer: true,
-            delai_s: 300
+            delai_s: 300,
+            lecture_sans_delai: c.lecture_sans_delai === true
           }, {}, api);
           rapport.etapes.push({ nom: n, resultat });
           rapport.terminees++;

@@ -6,13 +6,15 @@ let calls = [], fail = null;
 const original = Module._load;
 Module._load = function (id, parent, ...rest) {
   if (id === "@saltcorn/data/db") return { query: async () => ({ rows: names.map((name) => ({
-    name, configuration: { table: name, cle: name === "vue_lead" ? "lead" : name === "vue_bien" ? "bien" : name === "vue_agence" ? "agence" : "nego", requete: "select 1" },
+    name, configuration: { table: name, cle: name === "vue_lead" ? "lead" : name === "vue_bien" ? "bien" : name === "vue_agence" ? "agence" : "nego", requete: "select 1",
+      lecture_sans_delai: name === "vue_lead" },
   })) }) };
   if (id.endsWith("/blocks/extras")) return [{ name: "dzf_table_lecture", run: async (p) => {
     calls.push(p.table);
     if (p.table === fail) throw new Error("échec simulé");
     assert.equal(p.supprimer, true);
     assert.equal(p.delai_s, 300);
+    assert.equal(p.lecture_sans_delai, p.table === "vue_lead");
     return { ecrites: 1 };
   } }];
   return original.call(this, id, parent, ...rest);

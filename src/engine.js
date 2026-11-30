@@ -174,7 +174,8 @@ const toAction = (b) => ({
     for (let attempt = 1; attempt <= tries; attempt++) {
       try {
         const p = resolveParams(b, configuration, ctx);
-        const res = await withTimeout(Promise.resolve(b.run(p, ctx, makeApi({ user, req, table, mode, out }))), +configuration.delai_max || b.timeout || 30, b.label);
+        const delai = b.sansDelai?.(p) ? 0 : (+configuration.delai_max || b.timeout || 30);
+        const res = await withTimeout(Promise.resolve(b.run(p, ctx, makeApi({ user, req, table, mode, out }))), delai, b.label);
         await record(b.name, Date.now() - t0, true);
         if (b.log || configuration.journaliser) await journal({ bloc: b.name, ok: true, duree_ms: Date.now() - t0, message: summarize(res) });
         /* résultats spéciaux de Saltcorn (notify, error, goto…) : transmis tels quels */

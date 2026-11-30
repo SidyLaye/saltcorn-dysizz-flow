@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 2.30.4
+
+### Ajouté
+- Tables de lecture : le tenant racine peut retirer le délai du calcul d'une étape. Le délai d'écriture et les réglages par défaut sont conservés.
+
 ## 2.30.3
 
 ### Ajouté

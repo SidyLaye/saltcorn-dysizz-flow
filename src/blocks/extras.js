@@ -17,6 +17,8 @@ const post = async (url, body, headers = {}) => {
 const kv = () => require("./controle").kv;
 
 /* ---------------- Données ---------------- */
+const lectureSansDelai = (p) => p.lecture_sans_delai === true && require("../garde").estRacine();
+
 const donnees = [
   {
     name: "dzf_table_obtenir", label: "Table : obtenir une ligne", category: "Données", icon: "fas fa-crosshairs", output: "ligne",
@@ -117,13 +119,16 @@ const donnees = [
   },
   {
     name: "dzf_table_lecture", label: "Table : tenir à jour une table de lecture", category: "Données", icon: "fas fa-layer-group", output: "lecture", timeout: 120,
+    sansDelai: lectureSansDelai,
     description: "Recalcule une table à partir d'une requête SELECT (jointures, dernières valeurs, regroupements) et n'écrit que les lignes qui ont changé. Les pages lisent ensuite cette table, vite et sans calcul dans le navigateur. Réservé aux admins.",
     params: [{ name: "table", label: "Table à tenir à jour", type: "table", required: true },
       { name: "cle", label: "Colonne clé (unique)", default: "id" },
       { name: "requete", label: "Requête SELECT", type: "code", required: true, raw: true, help: "Ses colonnes portent les noms des champs de la table ; les autres sont ignorées." },
       { name: "cles", label: "Seulement ces clés (facultatif)", help: "Liste ou texte séparé par des virgules. Vide = tout recalculer. Si la requête contient $1, elle reçoit cette liste (ou null = tout) pour ne lire que ce qui est utile : gros volumes." },
       { name: "supprimer", label: "Retirer les lignes absentes du résultat (calcul complet)", type: "bool", default: true },
-      { name: "delai_s", label: "Temps max (secondes)", type: "int", default: 30 }],
+      { name: "delai_s", label: "Temps max (secondes)", type: "int", default: 30 },
+      { name: "lecture_sans_delai", label: "Calcul sans délai maximal", type: "bool", default: false,
+        help: "Réservé au tenant racine. Le SELECT peut finir en arrière-plan. Les écritures restent limitées par le temps max." }],
     run: async (p, ctx, api) => {
       if (api.user && api.user.role_id !== 1) throw Object.assign(new Error("réservé aux administrateurs"), { permanent: true });
       const db = require("@saltcorn/data/db");
@@ -156,7 +161,9 @@ const preparerLecture = (p, api) => {
   if (typeof cles === "string") cles = cles.split(",").map((s) => s.trim()).filter(Boolean);
   if (cles != null && !Array.isArray(cles)) cles = [cles];
   cles = cles && cles.length ? cles.slice(0, 5000).map(String) : null;
-  return { sql, table: t.name, champs, cle, cles, parametre: /\$1\b/.test(sql), supprimer: p.supprimer !== false && !cles, delai: Math.max(1, Math.min(300, +p.delai_s || 30)) };
+  const delai = Math.max(1, Math.min(300, +p.delai_s || 30));
+  return { sql, table: t.name, champs, cle, cles, parametre: /\$1\b/.test(sql), supprimer: p.supprimer !== false && !cles,
+    delai, delaiLecture: lectureSansDelai(p) ? 0 : delai };
 };
 const tenirLecture = async (job) => {
   const db = require("@saltcorn/data/db");
@@ -167,7 +174,7 @@ const tenirLecture = async (job) => {
   const client = await db.getClient();
   try {
     await client.query("begin read only");
-    await client.query(`set local statement_timeout = ${job.delai * 1000}`);
+    await client.query(`set local statement_timeout = ${job.delaiLecture * 1000}`);
     await client.query(`set local search_path to ${q(schema)}`);
     /* requête qui sait se limiter ($1 = clés à recalculer, ou null) : elle choisit elle-même ce qu'elle relit
        (ex. les demandes touchées et celles du même bien) ; sinon, on filtre son résultat */
