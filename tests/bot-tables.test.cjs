@@ -271,6 +271,11 @@ const sortie = (code, plus = {}) => ({ type: "sortie", noeud: "TB3", quand: "202
   const ren = await repondre("fiche", { telephone: "33699999999", langue: "en", autre_langue: true }); assert.strictEqual(ren.envoyee, true, JSON.stringify(ren));
   assert.strictEqual(meta.filter((m) => m.to === "33699999999").length, 2, "fiche anglaise envoyée");
   assert.deepStrictEqual(await repondre("fiche", { telephone: "33699999999", langue: "en", autre_langue: true }), { deja_envoyee: true }, "anglaise déjà envoyée");
+  /* SH, 01/12 : « Souhaitez-vous que je vous la renvoie ? » : renvoyée à la demande du prospect, 4 fiches au plus par dossier */
+  const rv = await repondre("fiche", { telephone: "33699999999", langue: "fr", renvoyer: true }); assert.strictEqual(rv.envoyee, true, JSON.stringify(rv)); assert.strictEqual(rv.renvoyee, true);
+  assert.strictEqual((await repondre("fiche", { telephone: "33699999999", langue: "fr", renvoyer: true })).renvoyee, true, "4e fiche du dossier");
+  assert.deepStrictEqual(await repondre("fiche", { telephone: "33699999999", langue: "fr", renvoyer: true }), { deja_envoyee: true }, "pas de 5e fiche");
+  assert.strictEqual(meta.filter((m) => m.to === "33699999999").length, 4, "deux renvois partis");
   meta.length = 2;
   assert.strictEqual((await repondre("contexte", { telephone: "33699999999" })).fiche_annonce_envoyee, true);
   await repondre("evenement", { telephone: "33611111111", event_id: "ev5", evenements: [sortie("OUT-6", { temperature: "" }), { type: "optout", donnees: { mot_cle: "STOP" } }] });

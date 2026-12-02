@@ -1,7 +1,8 @@
 "use strict";
 /* Fiche PDF sur le modèle unifié de Sidy (13/11, feu vert le 17/11) : un seul modèle aux deux marques pour tous les biens, quelle que soit
    l'agence ; tout vient de l'annonce, rien n'est rédigé ; un champ vide retire sa ligne ou son bloc ; en anglais, jamais de français.
-   Sidy, 17/11 : ni numéro de mandat, ni téléphone ni e-mail du négociateur (son nom seul), ni honoraires (mention ou montant). */
+   Sidy, 17/11 : ni numéro de mandat, ni honoraires (mention ou montant). SH, 01/12 (transmis par Sidy le 02/12) : les coordonnées du conseiller
+   (nom, téléphone, e-mail) reviennent sur la fiche. */
 const assert = require("node:assert/strict");
 const F = require("../src/lib/leads/fiche-modele");
 const RES = require("../src/lib/leads/fiche-ressources");
@@ -22,9 +23,8 @@ const photos = ["https://x.fr/1.jpg", "https://x.fr/2.jpg", "data:image/jpeg;bas
 const contact = { nom: "Paul Durand", telephone: "+33616060323", email: "paul@exemple.fr" };
 const sansRes = (h) => h.replace(/<style>[\s\S]*?<\/style>/, "").replace(/data:[^"')]+/g, "");
 /* données interdites : aucun autre montant que le prix et les dépenses d'énergie ; ni vendeur, ni adresse, ni texte libre interne ;
-   ni mandat, ni téléphone ni e-mail du négociateur, ni honoraires (Sidy, 17/11), en français comme en anglais */
-const INTERDIT = [[/30880|30 880/, "numéro de mandat"], [/mandat|mandate/i, "mention du mandat"], [/\+?33\s?6|06[\s.]?16|0616060323|616060323/, "téléphone du négociateur"],
-  [/@|paul@exemple|exemple\.fr/i, "e-mail du négociateur"], [/t[ée]l[ée]phone|phone|e-mail/i, "libellé téléphone ou e-mail"],
+   ni mandat, ni honoraires (Sidy, 17/11), en français comme en anglais */
+const INTERDIT = [[/30880|30 880/, "numéro de mandat"], [/mandat|mandate/i, "mention du mandat"],
   [/honorair|agency fees|fees paid|charge du vendeur|charge de l.acqu[ée]reur|23000|23 000|23,000/i, "honoraires"]];
 const controle = (h, langue) => { const t = sansRes(h); for (const [re, quoi] of INTERDIT) assert.ok(!re.test(t), `${quoi} absent (${langue})`); };
 
@@ -41,7 +41,7 @@ assert.equal(d.titre, "Ensemble de charme avec gîte"); assert.equal(d.lieu, "LU
 assert.deepEqual([d.titreCouv, d.sousTitre], ["Ensemble de charme", "avec gîte"]);
 assert.ok(!("mandat" in d) && !("honoraires" in d), "ni mandat ni honoraires dans les données de la fiche");
 assert.deepEqual(d.photos, photos.slice(0, 3), "seulement les photos https ou intégrées");
-assert.deepEqual(d.contact, { nom: "Paul Durand", agence: "Sélection Habitat Rodez", marque: "Sélection Habitat" }, "le nom seul du négociateur, ni téléphone ni e-mail");
+assert.deepEqual(d.contact, { nom: "Paul Durand", telephone: "06 16 06 03 23", email: "paul@exemple.fr", agence: "Sélection Habitat Rodez", marque: "Sélection Habitat" }, "coordonnées du conseiller (SH, 01/12)");
 assert.ok(!d.paragraphes.join(" ").includes("Hamilton"), "une phrase qui signe une agence est retirée");
 assert.deepEqual(d.groupes.map((g) => [g.titre, g.lignes.map((l) => l.join("|").replace(/\u00a0/g, " "))]), [["Rez-de-chaussée", ["Séjour|27 m²|Tomettes insert dans cheminee", "Cuisine|10 m²|Tomettes"]],
   ["1er étage", ["Chambre 1|10 m²|Parquet", "Cave|30 m²|"]], ["Dépendances", ["Grange|76 m²|"]]], "pièces par niveau, sans le nom répété ni une surface seule");
@@ -57,6 +57,7 @@ assert.ok(/Résumé du bien/.test(texte) && !/Les atouts du bien/.test(texte), "
 assert.ok(/Entités de Selection Groupe/.test(texte) && !/Entiutés/.test(texte), "mention des deux marques, sans la faute du modèle");
 assert.ok(/Paul Durand/.test(texte) && /Prix : 225 000 €\./.test(texte.replace(/\u00a0/g, " ")), "nom du négociateur et prix");
 assert.ok(/Négociateur immobilier — Sélection Habitat/.test(texte) && /Dossier complet disponible auprès de Paul Durand/.test(texte));
+assert.ok(/<small>Téléphone<\/small><b>06 16 06 03 23<\/b>/.test(texte) && /<small>E-mail<\/small><b>paul@exemple\.fr<\/b>/.test(texte), "téléphone et e-mail du conseiller sur sa carte");
 assert.ok(/class="tete or">Dépendances/.test(texte) && /class="tete">Rez-de-chaussée/.test(texte), "bandeau doré pour les dépendances, vert pour les niveaux");
 assert.ok(!/1127|1 127|Taxe|23000|23 000|202000|202 000|net vendeur/i.test(texte), "aucun montant d'honoraires, de taxe ni prix net vendeur");
 assert.ok(!/Lilas|Martin Vendeur|propriétaire|Menuiseries/i.test(texte), "ni adresse, ni propriétaire, ni texte libre interne");
@@ -74,6 +75,7 @@ assert.ok([...en.carac.bien, ...en.carac.confort, ...en.carac.ext].every(([l]) =
 const hEnBrut = F.htmlFiche(en), hEn = sansRes(hEnBrut);
 controle(hEnBrut, "en");
 assert.ok(/Price: €225,000\./.test(hEn) && /Full file available from Paul Durand/.test(hEn) && !/Dossier|Honoraires|Négociateur/.test(hEn), "anglais sans français (hors marques)");
+assert.ok(/<small>Phone<\/small><b>06 16 06 03 23<\/b>/.test(hEn) && /<small>E-mail<\/small><b>paul@exemple\.fr<\/b>/.test(hEn) && !/Téléphone/.test(hEn), "coordonnées en anglais");
 
 /* champ vide : la ligne ou le bloc disparaît */
 const vide = F.donneesFiche({ type: "maison", ville: "RODEZ", code_postal: "12000", annonce: { criteres: [] } }, { photos: [], contact: {} });
@@ -85,4 +87,4 @@ const g = F.htmlFiche({ ...d, photos: Array.from({ length: 37 }, (_, i) => `http
 assert.ok(/Les photos du bien — 1\/2/.test(g) && /Les photos du bien — 2\/2/.test(g) && !/3\/3/.test(g));
 assert.equal((g.split('<div class="galerie">')[1].split("</div></section>")[0].match(/background-image/g) || []).length, 18);
 assert.equal(F.donneesFiche(null), null);
-console.log("fiche-modele OK : modèle unifié pour toutes les agences, données de l'annonce seules, ni mandat ni honoraires ni coordonnées du négociateur (FR et EN), pièces par niveau, anglais sans français");
+console.log("fiche-modele OK : modèle unifié pour toutes les agences, données de l'annonce seules, ni mandat ni honoraires, coordonnées du conseiller (FR et EN), pièces par niveau, anglais sans français");

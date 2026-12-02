@@ -17,7 +17,7 @@ const MOTS = {
     leBien: "Le bien", resume: "Résumé du bien", carac: "Caractéristiques", essentiel: "L'essentiel en un coup d'œil", grBien: "Le bien", grConfort: "Construction & confort",
     grExt: "Extérieurs & accès", perf: "Performance énergétique", conso: "Consommation d'énergie", ges: "Émissions de gaz à effet de serre", volumes: "Détail des volumes",
     listePieces: "Liste des pièces", piece: "Pièce", surface: "Surface", detail: "Détail", galerie: "Galerie", photos: "Les photos du bien", contact: "Votre contact",
-    nego: "Le négociateur dédié à votre projet", metier: "Négociateur immobilier",
+    nego: "Le négociateur dédié à votre projet", metier: "Négociateur immobilier", tel: "Téléphone", mail: "E-mail",
     complet: (n) => (n ? `Dossier complet disponible auprès de ${n}` : "Dossier complet disponible sur demande"),
     completSuite: "photos supplémentaires, plan cadastral, diagnostics techniques. Nous pouvons également organiser une visite à votre convenance, sur place ou en visioconférence. N'hésitez pas à nous contacter.",
     aVendre: "À vendre", type: "Type de bien", transaction: "Transaction", prix: "Prix", surfHab: "Surface habitable", annee: "Année de construction",
@@ -29,7 +29,7 @@ const MOTS = {
     leBien: "The property", resume: "Property summary", carac: "Features", essentiel: "At a glance", grBien: "The property", grConfort: "Construction & comfort",
     grExt: "Outdoors & access", perf: "Energy performance", conso: "Energy consumption", ges: "Greenhouse gas emissions", volumes: "Room details",
     listePieces: "Rooms", piece: "Room", surface: "Area", detail: "Detail", galerie: "Gallery", photos: "Property photos", contact: "Your contact",
-    nego: "The negotiator dedicated to your project", metier: "Real estate negotiator",
+    nego: "The negotiator dedicated to your project", metier: "Real estate negotiator", tel: "Phone", mail: "E-mail",
     complet: (n) => (n ? `Full file available from ${n}` : "Full file available on request"),
     completSuite: "additional photos, cadastral plan, technical surveys. We can also arrange a viewing at your convenience, on site or by video call. Do not hesitate to contact us.",
     aVendre: "For sale", type: "Property type", transaction: "Transaction", prix: "Price", surfHab: "Living area", annee: "Year built",
@@ -67,6 +67,9 @@ const couper = (t) => {
 };
 
 /* Données de la fiche : bien lu dans le CRM (champs publics et annonce), photos publiques, personne qui suit la demande, agence du bien */
+/* téléphone français lisible : « 06 16 06 03 23 » ; un numéro étranger reste tel quel */
+const telephone = (t) => { const n = String(t || "").replace(/[^\d+]/g, ""), f = n.replace(/^(\+33|0033|33)(?=\d{9}$)/, "0"); return /^0\d{9}$/.test(f) ? f.replace(/(\d{2})(?=\d)/g, "$1 ") : String(t || "").trim(); };
+
 const donneesFiche = (bien, { langue = "fr", photos = [], contact = {}, agence = null, quand = new Date() } = {}) => {
   const B = require("./bot");
   const b = B.bienPublic(bien);
@@ -162,8 +165,8 @@ const donneesFiche = (bien, { langue = "fr", photos = [], contact = {}, agence =
   const [titreCouv, sousTitre] = couper(titre);
   return { langue: en ? "en" : "fr", lieu, titre, titreCouv, sousTitre, accroche, prix, stats, paragraphes, atouts, carac: g, dpe, groupes,
     photos: (photos || []).filter((u) => /^(https:\/\/|data:image\/)/.test(String(u))).slice(0, 37), jour,
-    /* négociateur : son nom seul (règle de Pascal du 23/10, rappelée par Sidy le 17/11), jamais son téléphone ni son e-mail */
-    contact: { nom: String(contact.nom || "").trim(), agence: nomAgence, marque: marqueDe(agence && agence.nom) } };
+    /* conseiller : son nom, son téléphone et son e-mail (demande de SH du 01/12, transmise par Sidy le 02/12 ; remplace le nom seul du 17/11) */
+    contact: { nom: String(contact.nom || "").trim(), telephone: telephone(contact.telephone), email: String(contact.email || "").trim(), agence: nomAgence, marque: marqueDe(agence && agence.nom) } };
 };
 
 /* ---------- rendu HTML (A4, Chromium) ---------- */
@@ -288,6 +291,10 @@ table{border-collapse:collapse;width:100%}
 .carte small{display:block;font-size:8pt;letter-spacing:.3em;text-transform:uppercase;color:${C.orClair};line-height:1.4}
 .carte .nom{font-size:19.3pt;font-weight:300;letter-spacing:.04em;margin:3mm 0 2mm;line-height:1.2}
 .carte .agence{font-size:9.3pt;color:${C.orClair}}
+.carte .coords{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:6mm}
+.carte .coords div{border-top:.6pt solid rgba(255,255,255,.4);padding-top:3.5mm}
+.carte .coords small{font-size:7pt}
+.carte .coords b{display:block;font-size:10.5pt;font-weight:400;margin-top:1.2mm;word-break:break-all}
 .encart{background:${C.creme};border-left:1mm solid ${C.vert};padding:3.6mm 8mm 3.6mm 8.6mm;margin-top:6.4mm;font-size:9.3pt;line-height:1.55}
 .encart b{color:${C.vert}}
 .legal{font-size:7.3pt;color:${C.grisClair};line-height:1.5;margin-top:5.6mm}
@@ -323,7 +330,7 @@ ${aDpe ? `<div class="dpe"><h3>${echap(M.perf)}</h3><div class="cols">${d.dpe.dp
   const c = d.contact, legal = [`${M.entites}.`, d.prix ? `${M.prix}${en ? ":" : " :"} ${d.prix}.` : "",
     M.infos(d.jour), d.dpe.date ? M.dpeLegal(d.dpe.date) : "", M.nc].filter(Boolean).join(" ");
   out.push(`<section class="pleine"><div class="bandeau"></div><div class="contact">${titreSection(M.contact, M.nego)}
-${c.nom ? `<div class="carte"><small>${echap(M.metier)}${c.marque ? ` — ${echap(c.marque)}` : ""}</small><div class="nom">${echap(c.nom)}</div>${c.agence ? `<div class="agence">${echap(c.agence)}</div>` : ""}</div>` : ""}
+${c.nom ? `<div class="carte"><small>${echap(M.metier)}${c.marque ? ` — ${echap(c.marque)}` : ""}</small><div class="nom">${echap(c.nom)}</div>${c.agence ? `<div class="agence">${echap(c.agence)}</div>` : ""}${c.telephone || c.email ? `<div class="coords">${c.telephone ? `<div><small>${echap(M.tel)}</small><b>${echap(c.telephone)}</b></div>` : "<div></div>"}${c.email ? `<div><small>${echap(M.mail)}</small><b>${echap(c.email)}</b></div>` : ""}</div>` : ""}</div>` : ""}
 <div class="encart"><b>${echap(M.complet(c.nom))}</b> — ${echap(M.completSuite)}</div>
 <div class="legal">${echap(legal)}</div></div><div class="filets"></div>
 ${MARQUES}</section>`);

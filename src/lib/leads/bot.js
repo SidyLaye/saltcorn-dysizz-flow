@@ -164,7 +164,9 @@ const texteScores = (sc) => { if (!sc) return ""; const t = Object.keys(NOMS_SCO
   return t && sc.provisoire ? t + " (barème provisoire)" : t; };
 const AVIS = { prioritaire_vendeur: "Le prospect a un bien à vendre", annulation: "Le prospect annule sa demande", message_apres_transmission: "Nouveau message du prospect après transmission",
   /* le bot ne répond plus après un STOP ; un humain décide s'il recontacte */ message_apres_stop: "Le prospect désinscrit a réécrit",
-  bien_plus_en_vente: "Le prospect s'intéresse à un bien qui n'est plus en vente", visite_modifiee: "Le prospect demande un autre créneau de visite" };
+  bien_plus_en_vente: "Le prospect s'intéresse à un bien qui n'est plus en vente", visite_modifiee: "Le prospect demande un autre créneau de visite",
+  /* relecture du conseil, 02/12 : une fiche qui échoue après le délai du bot n'alertait personne ; le conseiller la transmet lui-même */
+  fiche_non_envoyee: "La fiche du bien n'a pas pu être envoyée au prospect : merci de la lui transmettre" };
 /* Sidy, 22/10 : « une première notif à l'intention et une deuxième avec toutes les infos ». Intention = demande commencée ;
    la seconde = la sortie (ou la branche finie) ; arrêtée en route, le récapitulatif (recap_inacheve) part plus tard. */
 const INTENTIONS = { visite: "Demande de visite en cours", rappel: "Demande de rappel en cours" };
@@ -356,6 +358,8 @@ const blocsFiche = (bien, quand = new Date(), langue = "fr", photos = [], contac
     ...(prix ? [{ centre: prix, taille: 22, gras: true, couleur: MARINE, espace: 12 }] : []),
     { centre: en ? "Contact" : "Contact", taille: 8.5, gras: true, majuscules: true, couleur: OR, espace: 2 },
     ...(contact && contact.nom ? [{ centre: contact.nom, taille: 10, majuscules: true, couleur: "#374151", espace: 2 }] : []),
+    /* coordonnées du conseiller (SH, 01/12), aussi sur la fiche de secours */
+    ...(contact && (contact.telephone || contact.email) ? [{ centre: [contact.telephone ? (en ? "Phone: " : "Téléphone : ") + contact.telephone : "", contact.email ? (en ? "E-mail: " : "E-mail : ") + contact.email : ""].filter(Boolean).join("  ·  "), taille: 9, couleur: "#374151", espace: 2 }] : []),
     ...(standard ? [{ centre: (en ? "Switchboard: " : "Standard : ") + standard + (en ? " (9am to 7pm)" : " (9h à 19h)"), taille: 9, couleur: "#374151" }] : []),
     { petit: en ? `Listing information as of ${jour}. Not a contractual document.` : `Informations de l'annonce au ${jour}. Document non contractuel.` },
   ];

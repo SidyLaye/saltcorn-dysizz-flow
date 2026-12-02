@@ -48,6 +48,9 @@ const QUAND = new Date("2026-10-13T10:00:00Z");
   assert.deepStrictEqual(p.crm.map((a) => [a.op, a.couleur || a.action_id]), [["couleurContact", 5], ["ajouterAction", 111]]);
   assert.strictEqual(p.avis.length, 1, "un seul message quand la sortie porte déjà le caractère prioritaire");
   assert.deepStrictEqual(p.avis[0].referents, ["f"]);
+  /* relecture du conseil, 02/12 : une fiche qui échoue après le délai du bot prévient le conseiller */
+  const fe = B.plan([{ type: "fiche_non_envoyee", donnees: { raison: "envoi WhatsApp refusé" } }], R);
+  assert.ok(fe.avis.some((a) => a.type === "fiche_non_envoyee" && /fiche du bien n'a pas pu être envoyée/.test(a.titre)), JSON.stringify(fe.avis));
   const stop = B.plan([{ type: "sortie", donnees: { code: "OUT-6" } }, { type: "optout", donnees: {} }], R);
   assert.ok(stop.optout && !stop.avis.length && stop.crm.length === 1, "désinscription : notée, sans message aux équipes ni couleur");
   assert.strictEqual(B.plan([{ type: "prioritaire_vendeur", donnees: { reponse: "oui" } }], {}).avis.length, 1);

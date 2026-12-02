@@ -1,5 +1,18 @@
 # Journal des versions
 
+## 2.30.5
+
+### Modifié
+- Fiche PDF du bien SH : la carte du conseiller montre de nouveau son téléphone et son e-mail (table de l'équipe), en français et en
+  anglais. Demande de SH du 01/12, transmise par Sidy le 02/12 ; elle remplace le « nom seul » du 17/11. Ni mandat ni honoraires.
+
+### Ajouté
+- Point `sh_pdf_fiche` : `renvoyer: true` renvoie la fiche déjà envoyée quand le prospect le demande (textes revus par SH le 01/12 :
+  « Souhaitez-vous que je vous la renvoie ? »), sous le même verrou, 4 fiches au plus par dossier ; la réponse porte `renvoyee: true`.
+- Bot SH, avis à l'équipe `fiche_non_envoyee` : une fiche en échec (envoi WhatsApp refusé, bien illisible, WhatsApp non réglé) prévient le
+  conseiller, même quand le bot n'attendait plus la réponse (relecture du conseil, 02/12). La fiche de secours (sans Gotenberg) porte aussi
+  le téléphone et l'e-mail du conseiller.
+
 ## 2.30.4
 
 ### Ajouté

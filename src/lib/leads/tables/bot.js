@@ -358,11 +358,13 @@ const fiche = async (corps, R) => {
   const { tel, dossier } = await trouver(t, corps, R);
   const echec = (raison) => ({ echec: true, raison });
   if (!dossier) return echec("dossier inconnu");
-  return require("../../verrou").sous(`bot-fiche:${B.tel9(tel)}:${dossier.id || 0}`, async () => {
+  const r = await require("../../verrou").sous(`bot-fiche:${B.tel9(tel)}:${dossier.id || 0}`, async () => {
     const etat = await etatDe(tb, tel, dossier);
     if (etat.optout) return echec("désinscrit");
     /* une fiche par dossier ; la même dans l'autre langue seulement si le bot la demande (le prospect l'a redemandée en anglais ou en français) */
-    if (etat.fiche && !(corps.autre_langue && !etat.ficheLangues.includes(corps.langue === "en" ? "en" : "fr"))) return { deja_envoyee: true };
+    /* renvoi demandé par le prospect (« Souhaitez-vous que je vous la renvoie ? », textes revus par SH le 01/12) : une fiche de plus, 4 au plus par dossier */
+    const renvoi = !!corps.renvoyer && etat.fiche && etat.ficheLangues.length < 4;
+    if (etat.fiche && !renvoi && !(corps.autre_langue && !etat.ficheLangues.includes(corps.langue === "en" ? "en" : "fr"))) return { deja_envoyee: true };
     const W = R.whatsapp || {};
     const jeton = W.variable_jeton ? await require("../../../garde").lireSecret(W.variable_jeton) : null;
     if (!W.phone_number_id || !jeton) return echec("WhatsApp non réglé");
@@ -372,19 +374,19 @@ const fiche = async (corps, R) => {
     const urls = R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [];
     const { personne } = B.quiRecoit(dossier.negociateur || (bien && bien.negociateur_id), conf, bien, new Date());
     /* Sidy, 13/11 (feu vert le 17/11) : un seul modèle, aux deux marques, pour tous les biens ; l'agence du bien ne donne plus que le nom
-       d'agence de la carte du négociateur ; ni mandat, ni honoraires, ni téléphone ni e-mail du négociateur (17/11). Page HTML imprimée par
+       d'agence de la carte du négociateur ; ni mandat, ni honoraires (17/11) ; coordonnées du conseiller remises à la demande de SH (01/12). Page HTML imprimée par
        Gotenberg (Chromium). Gotenberg absent ou en erreur : la fiche précédente, pour ne jamais priver le lead de sa fiche */
     let buf = null;
     try {
       const F = require("../fiche-modele"), agence = (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id));
-      /* négociateur : son nom seul, ni téléphone ni e-mail (Sidy, 17/11 ; règle de Pascal du 23/10) */
-      const d = F.donneesFiche(bien, { langue: en ? "en" : "fr", photos: urls, agence, contact: { nom: personne && personne.nom } });
+      /* coordonnées du conseiller (nom, téléphone, e-mail) : demande de SH du 01/12, transmise par Sidy le 02/12 (remplace le « nom seul » du 17/11) */
+      const d = F.donneesFiche(bien, { langue: en ? "en" : "fr", photos: urls, agence, contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email } });
       if (d) { d.photos = await photosFiche(d.photos); buf = await imprimerHtml(F.htmlFiche(d), R.gotenberg); }
     } catch (e) { await tb.insertRow({ dossier: dossier.id || null, tel9: B.tel9(tel), type: "fiche_modele_echec", quand: new Date(), texte: court(e.message, 500) }).catch(() => {}); }
     if (!buf) {
       /* photos autorisées (dossier public du réglage « photos ») téléchargées d'abord : une photo qui échoue n'apparaît pas */
       const ph = await telechargerPhotos(urls);
-      const blocs = B.blocsFiche(bien, new Date(), en ? "en" : "fr", urls.filter((u) => ph.has(u)), { nom: personne && personne.nom }, R.standard || "05 65 70 10 49");
+      const blocs = B.blocsFiche(bien, new Date(), en ? "en" : "fr", urls.filter((u) => ph.has(u)), { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email }, R.standard || "05 65 70 10 49");
       if (!blocs) return echec("bien illisible dans le CRM");
       buf = await require("../../pdf").ecrirePdf(blocs, { titre: en ? "Property sheet" : "Fiche du bien", pied: false, producteur: "", couleur: "#23395b" }, async (u) => ph.get(u));
     }
@@ -398,8 +400,12 @@ const fiche = async (corps, R) => {
     const doc = { messaging_product: "whatsapp", to: tel, type: "document", document: { filename: nomPdf } };
     await journaliser(R.journal, { tracking_id: `sh|${horaire.getTime()}|fiche|${B.tel9(tel)}`, marque: "SH", direction: "outbound", conversation_id: `fiche-${B.tel9(tel)}`, phone_number_id: String(numero), telephone: tel,
       format: "document", contenu: JSON.stringify(doc), payload: doc, statut: "accepted", cree_le: horaire.toISOString(), mis_a_jour_le: horaire.toISOString(), wamid: String(identifiant || ""), erreur: "" });
-    return { envoyee: true, identifiant, horaire: horaire.toISOString() };
+    return { envoyee: true, identifiant, horaire: horaire.toISOString(), ...(renvoi ? { renvoyee: true } : {}) };
   });
+  /* fiche en échec (envoi refusé, bien illisible, WhatsApp non réglé) : le conseiller est prévenu, même si le bot n'attendait plus la réponse */
+  if (r && r.echec && ["envoi WhatsApp refusé", "bien illisible dans le CRM", "WhatsApp non réglé"].includes(r.raison))
+    await evenement({ telephone: tel, dossier_id: dossier.id, event_id: `fiche-echec-${Date.now()}`, evenements: [{ type: "fiche_non_envoyee", donnees: { raison: r.raison } }] }, R).catch(() => null);
+  return r;
 };
 
 /* Biens qui correspondent à la recherche du prospect (« avez-vous d'autres biens… ») : lus dans le CRM (en vente, diffusés,

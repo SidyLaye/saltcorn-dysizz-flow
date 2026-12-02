@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.4 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.5 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.4" : "dev";
+    var VERSION2 = true ? "2.30.5" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -99067,7 +99067,9 @@ var require_bot = __commonJS({
       /* le bot ne répond plus après un STOP ; un humain décide s'il recontacte */
       message_apres_stop: "Le prospect d\xE9sinscrit a r\xE9\xE9crit",
       bien_plus_en_vente: "Le prospect s'int\xE9resse \xE0 un bien qui n'est plus en vente",
-      visite_modifiee: "Le prospect demande un autre cr\xE9neau de visite"
+      visite_modifiee: "Le prospect demande un autre cr\xE9neau de visite",
+      /* relecture du conseil, 02/12 : une fiche qui échoue après le délai du bot n'alertait personne ; le conseiller la transmet lui-même */
+      fiche_non_envoyee: "La fiche du bien n'a pas pu \xEAtre envoy\xE9e au prospect : merci de la lui transmettre"
     };
     var INTENTIONS = { visite: "Demande de visite en cours", rappel: "Demande de rappel en cours" };
     var BRANCHES = {
@@ -99280,6 +99282,8 @@ ${aurait_recu ? `<p style="color:#b45309;font-size:12px">Essai : en service, ce 
         ...prix ? [{ centre: prix, taille: 22, gras: true, couleur: MARINE, espace: 12 }] : [],
         { centre: en ? "Contact" : "Contact", taille: 8.5, gras: true, majuscules: true, couleur: OR, espace: 2 },
         ...contact && contact.nom ? [{ centre: contact.nom, taille: 10, majuscules: true, couleur: "#374151", espace: 2 }] : [],
+        /* coordonnées du conseiller (SH, 01/12), aussi sur la fiche de secours */
+        ...contact && (contact.telephone || contact.email) ? [{ centre: [contact.telephone ? (en ? "Phone: " : "T\xE9l\xE9phone : ") + contact.telephone : "", contact.email ? (en ? "E-mail: " : "E-mail : ") + contact.email : ""].filter(Boolean).join("  \xB7  "), taille: 9, couleur: "#374151", espace: 2 }] : [],
         ...standard ? [{ centre: (en ? "Switchboard: " : "Standard : ") + standard + (en ? " (9am to 7pm)" : " (9h \xE0 19h)"), taille: 9, couleur: "#374151" }] : [],
         { petit: en ? `Listing information as of ${jour}. Not a contractual document.` : `Informations de l'annonce au ${jour}. Document non contractuel.` }
       ];
@@ -99548,6 +99552,8 @@ var require_fiche_modele = __commonJS({
         contact: "Votre contact",
         nego: "Le n\xE9gociateur d\xE9di\xE9 \xE0 votre projet",
         metier: "N\xE9gociateur immobilier",
+        tel: "T\xE9l\xE9phone",
+        mail: "E-mail",
         complet: (n) => n ? `Dossier complet disponible aupr\xE8s de ${n}` : "Dossier complet disponible sur demande",
         completSuite: "photos suppl\xE9mentaires, plan cadastral, diagnostics techniques. Nous pouvons \xE9galement organiser une visite \xE0 votre convenance, sur place ou en visioconf\xE9rence. N'h\xE9sitez pas \xE0 nous contacter.",
         aVendre: "\xC0 vendre",
@@ -99591,6 +99597,8 @@ var require_fiche_modele = __commonJS({
         contact: "Your contact",
         nego: "The negotiator dedicated to your project",
         metier: "Real estate negotiator",
+        tel: "Phone",
+        mail: "E-mail",
         complet: (n) => n ? `Full file available from ${n}` : "Full file available on request",
         completSuite: "additional photos, cadastral plan, technical surveys. We can also arrange a viewing at your convenience, on site or by video call. Do not hesitate to contact us.",
         aVendre: "For sale",
@@ -99635,6 +99643,10 @@ var require_fiche_modele = __commonJS({
       let m;
       while (m = re.exec(s)) if (m.index >= 8 && m.index <= 34 && s.length - m.index > 4) return [s.slice(0, m.index), s.slice(m.index + 1)];
       return [s, ""];
+    };
+    var telephone = (t) => {
+      const n = String(t || "").replace(/[^\d+]/g, ""), f = n.replace(/^(\+33|0033|33)(?=\d{9}$)/, "0");
+      return /^0\d{9}$/.test(f) ? f.replace(/(\d{2})(?=\d)/g, "$1 ") : String(t || "").trim();
     };
     var donneesFiche = (bien, { langue = "fr", photos = [], contact = {}, agence = null, quand = /* @__PURE__ */ new Date() } = {}) => {
       const B = require_bot();
@@ -99763,8 +99775,8 @@ var require_fiche_modele = __commonJS({
         groupes,
         photos: (photos || []).filter((u) => /^(https:\/\/|data:image\/)/.test(String(u))).slice(0, 37),
         jour,
-        /* négociateur : son nom seul (règle de Pascal du 23/10, rappelée par Sidy le 17/11), jamais son téléphone ni son e-mail */
-        contact: { nom: String(contact.nom || "").trim(), agence: nomAgence, marque: marqueDe(agence && agence.nom) }
+        /* conseiller : son nom, son téléphone et son e-mail (demande de SH du 01/12, transmise par Sidy le 02/12 ; remplace le nom seul du 17/11) */
+        contact: { nom: String(contact.nom || "").trim(), telephone: telephone(contact.telephone), email: String(contact.email || "").trim(), agence: nomAgence, marque: marqueDe(agence && agence.nom) }
       };
     };
     var DPE_COUL = { A: "#3b9b48", B: "#5dbb57", C: "#97d078", D: "#f5e14b", E: "#f5b14b", F: "#ee7b2e", G: "#e03c31" };
@@ -99883,6 +99895,10 @@ table{border-collapse:collapse;width:100%}
 .carte small{display:block;font-size:8pt;letter-spacing:.3em;text-transform:uppercase;color:${C.orClair};line-height:1.4}
 .carte .nom{font-size:19.3pt;font-weight:300;letter-spacing:.04em;margin:3mm 0 2mm;line-height:1.2}
 .carte .agence{font-size:9.3pt;color:${C.orClair}}
+.carte .coords{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:6mm}
+.carte .coords div{border-top:.6pt solid rgba(255,255,255,.4);padding-top:3.5mm}
+.carte .coords small{font-size:7pt}
+.carte .coords b{display:block;font-size:10.5pt;font-weight:400;margin-top:1.2mm;word-break:break-all}
 .encart{background:${C.creme};border-left:1mm solid ${C.vert};padding:3.6mm 8mm 3.6mm 8.6mm;margin-top:6.4mm;font-size:9.3pt;line-height:1.55}
 .encart b{color:${C.vert}}
 .legal{font-size:7.3pt;color:${C.grisClair};line-height:1.5;margin-top:5.6mm}
@@ -99917,7 +99933,7 @@ ${aDpe ? `<div class="dpe"><h3>${echap(M.perf)}</h3><div class="cols">${d.dpe.dp
         M.nc
       ].filter(Boolean).join(" ");
       out.push(`<section class="pleine"><div class="bandeau"></div><div class="contact">${titreSection(M.contact, M.nego)}
-${c.nom ? `<div class="carte"><small>${echap(M.metier)}${c.marque ? ` \u2014 ${echap(c.marque)}` : ""}</small><div class="nom">${echap(c.nom)}</div>${c.agence ? `<div class="agence">${echap(c.agence)}</div>` : ""}</div>` : ""}
+${c.nom ? `<div class="carte"><small>${echap(M.metier)}${c.marque ? ` \u2014 ${echap(c.marque)}` : ""}</small><div class="nom">${echap(c.nom)}</div>${c.agence ? `<div class="agence">${echap(c.agence)}</div>` : ""}${c.telephone || c.email ? `<div class="coords">${c.telephone ? `<div><small>${echap(M.tel)}</small><b>${echap(c.telephone)}</b></div>` : "<div></div>"}${c.email ? `<div><small>${echap(M.mail)}</small><b>${echap(c.email)}</b></div>` : ""}</div>` : ""}</div>` : ""}
 <div class="encart"><b>${echap(M.complet(c.nom))}</b> \u2014 ${echap(M.completSuite)}</div>
 <div class="legal">${echap(legal)}</div></div><div class="filets"></div>
 ${MARQUES}</section>`);
@@ -100300,10 +100316,11 @@ var require_bot2 = __commonJS({
       const { tel, dossier } = await trouver(t, corps, R);
       const echec = (raison) => ({ echec: true, raison });
       if (!dossier) return echec("dossier inconnu");
-      return require_verrou().sous(`bot-fiche:${B.tel9(tel)}:${dossier.id || 0}`, async () => {
+      const r = await require_verrou().sous(`bot-fiche:${B.tel9(tel)}:${dossier.id || 0}`, async () => {
         const etat = await etatDe(tb, tel, dossier);
         if (etat.optout) return echec("d\xE9sinscrit");
-        if (etat.fiche && !(corps.autre_langue && !etat.ficheLangues.includes(corps.langue === "en" ? "en" : "fr"))) return { deja_envoyee: true };
+        const renvoi = !!corps.renvoyer && etat.fiche && etat.ficheLangues.length < 4;
+        if (etat.fiche && !renvoi && !(corps.autre_langue && !etat.ficheLangues.includes(corps.langue === "en" ? "en" : "fr"))) return { deja_envoyee: true };
         const W = R.whatsapp || {};
         const jeton = W.variable_jeton ? await require_garde().lireSecret(W.variable_jeton) : null;
         if (!W.phone_number_id || !jeton) return echec("WhatsApp non r\xE9gl\xE9");
@@ -100315,7 +100332,7 @@ var require_bot2 = __commonJS({
         let buf = null;
         try {
           const F = require_fiche_modele(), agence = (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id));
-          const d = F.donneesFiche(bien, { langue: en ? "en" : "fr", photos: urls, agence, contact: { nom: personne && personne.nom } });
+          const d = F.donneesFiche(bien, { langue: en ? "en" : "fr", photos: urls, agence, contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email } });
           if (d) {
             d.photos = await photosFiche(d.photos);
             buf = await imprimerHtml(F.htmlFiche(d), R.gotenberg);
@@ -100326,7 +100343,7 @@ var require_bot2 = __commonJS({
         }
         if (!buf) {
           const ph = await telechargerPhotos(urls);
-          const blocs = B.blocsFiche(bien, /* @__PURE__ */ new Date(), en ? "en" : "fr", urls.filter((u) => ph.has(u)), { nom: personne && personne.nom }, R.standard || "05 65 70 10 49");
+          const blocs = B.blocsFiche(bien, /* @__PURE__ */ new Date(), en ? "en" : "fr", urls.filter((u) => ph.has(u)), { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email }, R.standard || "05 65 70 10 49");
           if (!blocs) return echec("bien illisible dans le CRM");
           buf = await require_pdf().ecrirePdf(blocs, { titre: en ? "Property sheet" : "Fiche du bien", pied: false, producteur: "", couleur: "#23395b" }, async (u) => ph.get(u));
         }
@@ -100357,8 +100374,11 @@ var require_bot2 = __commonJS({
           wamid: String(identifiant || ""),
           erreur: ""
         });
-        return { envoyee: true, identifiant, horaire: horaire.toISOString() };
+        return { envoyee: true, identifiant, horaire: horaire.toISOString(), ...renvoi ? { renvoyee: true } : {} };
       });
+      if (r && r.echec && ["envoi WhatsApp refus\xE9", "bien illisible dans le CRM", "WhatsApp non r\xE9gl\xE9"].includes(r.raison))
+        await evenement({ telephone: tel, dossier_id: dossier.id, event_id: `fiche-echec-${Date.now()}`, evenements: [{ type: "fiche_non_envoyee", donnees: { raison: r.raison } }] }, R).catch(() => null);
+      return r;
     };
     var biens = async (corps, R) => {
       const t = await S.tables();
