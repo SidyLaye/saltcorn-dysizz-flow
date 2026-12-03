@@ -53,12 +53,17 @@ const COORDONNEE = (x) => /[\w.+-]+@[\w-]+\.[\w.]+|https?:\/\/|www\./i.test(x) |
 const nettoyer = (t, max = 2500) => String(t || "").split(/(?<=[.!?\n])\s+/)
   .filter((x) => x.trim() && !PHRASE_EXCLUE.test(x) && !COORDONNEE(x)).join(" ").replace(/[ \t]+/g, " ").trim().slice(0, max);
 const UNITE = (nom) => (/^surface|surface (s[ée]jour|terrain|habitable)/i.test(nom) ? " m²" : /taxe|d[ée]penses|montant|charges/i.test(nom) ? " €" : "");
-const annonce = (a) => {
+/* Charlotte Pouget (SH, Test_Agent n° 18, 24/11 : « l'agent ne répond pas […] alors que l'info est bien renseignée dans immofacile ») et
+   Sidy, 03/12 : « corrige ça ». Avec { taxeFonciere: true } (le contexte du bot, lui seul), la taxe foncière d'Immofacile (critère 89,
+   « Taxe Foncière », un montant) passe ; le critère 2649 (« Taxe foncière », 0 à 3) reste dans la plage exclue. Fiche PDF et cartes : inchangées. */
+const TAXE_FONCIERE = /^taxe fonci[eè]re$/i;
+const annonce = (a, { taxeFonciere = false } = {}) => {
   if (!a || typeof a !== "object") return {};
   const details = {};
   for (const c of a.criteres || []) {
     const id = +c.id, nom = String(c.nom || "").trim();
-    if (!nom || CRITERES_EXCLUS.has(id) || CRITERES_PRINCIPAUX.has(id) || (id >= 2631 && id <= 2714) || NOM_EXCLU.test(nom)) continue;
+    const taxe = taxeFonciere && c.nature === "nombre" && TAXE_FONCIERE.test(nom);
+    if (!nom || CRITERES_EXCLUS.has(id) || CRITERES_PRINCIPAUX.has(id) || (id >= 2631 && id <= 2714) || (NOM_EXCLU.test(nom) && !taxe)) continue;
     let v = c.valeur;
     if (c.nature === "case") { if (v === true || /^(true|1|oui)$/i.test(String(v))) v = "oui"; else continue; }
     else if (c.nature === "nombre") { if (!isFinite(+v) || +v === 0) continue; v = String(+(+v).toFixed(2)) + UNITE(nom); }
@@ -137,7 +142,7 @@ const contexte = ({ dossier, lead, bien, photos = [], contact = null, conf, regl
     negociateur: personne ? { prenom: "", nom: personne.nom } : null,
     /* photos : seulement celles du dossier d'images choisi par le client (réglage « photos »), 10 au plus (un carrousel WhatsApp) */
     /* champs publics, contenu public de l'annonce (critères, descriptions, pièces), photos du dossier d'images choisi */
-    bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce), ...(photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10) } : {}), ...cartesPourBot(bien), ...enVente(bien) },
+    bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce, { taxeFonciere: true }), ...(photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10) } : {}), ...cartesPourBot(bien), ...enVente(bien) },
     /* numéro direct de la personne qui reprend : seulement si le client l'a accepté */
     liens_whatsapp: R.liens_directs === true && tel ? { negociateur: "https://wa.me/" + tel } : {},
     langue_ouverture: "fr",

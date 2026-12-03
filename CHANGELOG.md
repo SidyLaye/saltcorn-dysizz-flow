@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 2.30.6
+
+### Modifié
+- Bot SH : la taxe foncière renseignée dans Immofacile (critère 89 « Taxe Foncière », montant non nul) fait maintenant partie des
+  données du bien données au bot (`annonce(…, { taxeFonciere: true })`, contexte de la conversation seulement), en français et en
+  anglais. Retour Test_Agent n° 18 de Charlotte Pouget (SH, 24/11 : « l'agent ne répond pas […] alors que l'info est bien renseignée
+  dans immofacile »), correction demandée par Sidy le 03/12. Le critère 2649 (« Taxe foncière », 0 à 3), la taxe d'habitation et
+  les autres montants restent exclus ; fiche PDF, fiche de secours et cartes inchangées.
+
 ## 2.30.5
 
 ### Modifié

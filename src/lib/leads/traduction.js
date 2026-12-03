@@ -56,7 +56,7 @@ const unMorceau = (brut) => {
 const traduireValeur = (valeur) => {
   const v = String(valeur == null ? "" : valeur).trim();
   if (!v) return null;
-  if (/^([A-G]|\d[\d\s.,]*(\s?(m²|m2|%))?)$/i.test(v)) return v;   // lettre de DPE, nombre, surface
+  if (/^([A-G]|\d[\d\s.,]*(\s?(m²|m2|%|€))?)$/i.test(v)) return v;   // lettre de DPE, nombre, surface, montant (taxe foncière, 03/12)
   const plus = v.split(/\s*\+\s*/);
   const out = plus.map((p) => {
     const parts = p.split(/\s*[,_]\s*/).filter(Boolean);

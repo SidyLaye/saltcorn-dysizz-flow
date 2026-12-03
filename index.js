@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.5 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.6 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.5" : "dev";
+    var VERSION2 = true ? "2.30.6" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -98738,7 +98738,7 @@ var require_traduction = __commonJS({
     var traduireValeur = (valeur) => {
       const v = String(valeur == null ? "" : valeur).trim();
       if (!v) return null;
-      if (/^([A-G]|\d[\d\s.,]*(\s?(m²|m2|%))?)$/i.test(v)) return v;
+      if (/^([A-G]|\d[\d\s.,]*(\s?(m²|m2|%|€))?)$/i.test(v)) return v;
       const plus = v.split(/\s*\+\s*/);
       const out = plus.map((p) => {
         const parts = p.split(/\s*[,_]\s*/).filter(Boolean);
@@ -98925,12 +98925,14 @@ var require_bot = __commonJS({
     var COORDONNEE = (x) => /[\w.+-]+@[\w-]+\.[\w.]+|https?:\/\/|www\./i.test(x) || (String(x).match(/\+?\d[\d .-]{7,}\d/g) || []).some((m) => m.replace(/\D/g, "").length >= 9);
     var nettoyer = (t, max = 2500) => String(t || "").split(/(?<=[.!?\n])\s+/).filter((x) => x.trim() && !PHRASE_EXCLUE.test(x) && !COORDONNEE(x)).join(" ").replace(/[ \t]+/g, " ").trim().slice(0, max);
     var UNITE = (nom) => /^surface|surface (s[ée]jour|terrain|habitable)/i.test(nom) ? " m\xB2" : /taxe|d[ée]penses|montant|charges/i.test(nom) ? " \u20AC" : "";
-    var annonce = (a) => {
+    var TAXE_FONCIERE = /^taxe fonci[eè]re$/i;
+    var annonce = (a, { taxeFonciere = false } = {}) => {
       if (!a || typeof a !== "object") return {};
       const details = {};
       for (const c of a.criteres || []) {
         const id = +c.id, nom = String(c.nom || "").trim();
-        if (!nom || CRITERES_EXCLUS.has(id) || CRITERES_PRINCIPAUX.has(id) || id >= 2631 && id <= 2714 || NOM_EXCLU.test(nom)) continue;
+        const taxe = taxeFonciere && c.nature === "nombre" && TAXE_FONCIERE.test(nom);
+        if (!nom || CRITERES_EXCLUS.has(id) || CRITERES_PRINCIPAUX.has(id) || id >= 2631 && id <= 2714 || NOM_EXCLU.test(nom) && !taxe) continue;
         let v = c.valeur;
         if (c.nature === "case") {
           if (v === true || /^(true|1|oui)$/i.test(String(v))) v = "oui";
@@ -99025,7 +99027,7 @@ var require_bot = __commonJS({
         negociateur: personne ? { prenom: "", nom: personne.nom } : null,
         /* photos : seulement celles du dossier d'images choisi par le client (réglage « photos »), 10 au plus (un carrousel WhatsApp) */
         /* champs publics, contenu public de l'annonce (critères, descriptions, pièces), photos du dossier d'images choisi */
-        bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce), ...photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10) } : {}, ...cartesPourBot(bien), ...enVente(bien) },
+        bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce, { taxeFonciere: true }), ...photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10) } : {}, ...cartesPourBot(bien), ...enVente(bien) },
         /* numéro direct de la personne qui reprend : seulement si le client l'a accepté */
         liens_whatsapp: R.liens_directs === true && tel ? { negociateur: "https://wa.me/" + tel } : {},
         langue_ouverture: "fr",

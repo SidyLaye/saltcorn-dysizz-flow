@@ -127,6 +127,20 @@ const QUAND = new Date("2026-10-13T10:00:00Z");
   const an = B.annonce(brute);
   assert.deepStrictEqual(an.details, { "Surface terrain": "5505 m²", "Salle(s) de bains": "1", "Consommation énergie primaire": "D", "Mode Chauffage": "Bois", "ADSL possible": "oui" },
     "slide 07 : seul le prix de l'annonce est communicable, aucun autre montant (dépenses d'énergie, taxe, charges)");
+  /* Charlotte Pouget (SH, Test_Agent n° 18, 24/11 : « l'agent ne répond pas à la question […] alors que l'info est bien renseignée dans
+     immofacile ») et Sidy, 03/12 : « corrige ça ». La taxe foncière d'Immofacile (critère 89) est donnée au bot, à lui seul ; le critère 2649
+     (« Taxe foncière », 0 à 3, pas un montant), la taxe d'habitation et les autres montants restent exclus ; fiche PDF et cartes inchangées */
+  const avecTaxes = { ...brute, criteres: [...brute.criteres, { id: 89, nom: "Taxe Foncière", valeur: 1127, nature: "nombre" },
+    { id: 2649, nom: "Taxe foncière", valeur: 2, nature: "nombre" }, { id: 87, nom: "Taxe Habitation", valeur: 850, nature: "nombre" }] };
+  assert.ok(!/1127|Taxe|850/.test(JSON.stringify(B.annonce(avecTaxes))), "sans le réglage du bot : jamais de taxe (fiche PDF, cartes)");
+  const pourBot = B.annonce(avecTaxes, { taxeFonciere: true });
+  assert.deepStrictEqual(pourBot.details, { ...an.details, "Taxe Foncière": "1127 €" }, "le bot reçoit la taxe foncière, rien d'autre de plus");
+  assert.strictEqual(pourBot.details_en["Taxe Foncière"], "1127 €", "prospect anglophone : la taxe aussi");
+  assert.ok(!/850|Habitation|3060/.test(JSON.stringify(pourBot)), "ni taxe d'habitation, ni dépenses d'énergie");
+  assert.ok(!/Taxe/.test(JSON.stringify(B.annonce({ criteres: [{ id: 89, nom: "Taxe Foncière", valeur: 0, nature: "nombre" }] }, { taxeFonciere: true }))), "taxe à 0 : non renseignée");
+  assert.strictEqual(B.contexte({ dossier: { id: 1, negociateur: "500" }, bien: { id: 9, ville: "Cahors", annonce: avecTaxes }, conf: {}, quand: new Date() }).bien_public.details["Taxe Foncière"], "1127 €",
+    "le contexte de la conversation porte la taxe foncière");
+  assert.ok(!/Taxe|1127/.test(JSON.stringify(B.blocsFiche({ id: 9, ville: "Cahors", annonce: avecTaxes }, new Date()))), "fiche de secours : jamais la taxe");
   assert.ok(!/Divorce|1234A|passante|Plomb|occupé/.test(JSON.stringify(an)), "ni cause de vente, ni code d'accès, ni point faible, ni état des documents, ni occupation");
   assert.strictEqual(an.description_annonce.fr, "Belle maison au calme. Vue dégagée.", "ni adresse, ni honoraires, ni téléphone, ni mail");
   assert.ok(!an.description_annonce.es, "français et anglais seulement"); assert.deepStrictEqual(an.pieces_detail, ["Séjour · 27 m² · RDC · Tomettes"]);
