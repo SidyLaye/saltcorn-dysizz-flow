@@ -7,7 +7,7 @@ const assert = require("assert");
 const Module = require("module");
 const orig = Module._load;
 Module._load = function (req, ...rest) { if (req.startsWith("@saltcorn/")) return class {}; return orig.call(this, req, ...rest); };
-const { traiter, executer, criteresProjet } = require("../src/lib/leads/traiter");
+const { traiter, executer, criteresProjet, etapeLire, etapeBien, etapeContact } = require("../src/lib/leads/traiter");
 const C = require("../src/lib/leads/conversation");
 const { memoire } = require("../src/lib/leads/dossiers");
 const M = require("../src/lib/leads/crm/memoire");
@@ -87,6 +87,30 @@ const LBC = (n, date, corps) => ({ expediteur: '"Paul via leboncoin" <abc123xyz@
 
   assert.strictEqual(criteresProjet({ recherche: { type: "maison", budget_max: 300000, localisation: "Lot" } }, null).source, "portail");
 
+  const geographie = { rayon_km: 15, pays_par_agence: { 700: "SN" } };
+  const confGeo = { ...CONF, agences: [{ id: "700", nom: "Équipe étrangère" }, { id: "701", nom: "Équipe locale" }], geographie_recherche: geographie };
+  const bienGeo = { id: 99, reference: "30123", prix: 250000, surface: 120, pieces: 5, type: "maison", ville: "Belleville", code_postal: "23000", negociateur_id: "500" };
+  const mailGeo = LBC(12, "2026-09-25T07:00:00Z", "Bonjour Martin Durand - Agence Exemple,\nVous avez un nouveau message.\nE-mail : paul.test@example.org\nPaul Lefevre\n« Bonjour, est-il possible de visiter samedi ? »\nRéférence : 30123");
+  const projetGeo = async (agence, postcode) => {
+    const crmGeo = M.creer({ biens: [{ ...bienGeo, agence_id: agence, code_postal: postcode }] });
+    await executer(await traiter(mailGeo, crmGeo, confGeo), crmGeo, { mode: "reel" });
+    return crmGeo.ecritures.find((x) => x.op === "creerRecherche").r;
+  };
+  const etranger = await projetGeo("700", "23000");
+  assert.deepStrictEqual([etranger.localisation, etranger.rayon_km, etranger.pays, etranger.budget_max], ["23000 Belleville", 15, "SN", 250000], "le code postal et le budget sortent sans modification, le pays vient de l'agence");
+  const local = await projetGeo("701", "46000");
+  assert.deepStrictEqual([local.localisation, local.rayon_km, local.pays], ["46000 Belleville", 15, undefined]);
+  const sansCodePostal = await projetGeo("700", null);
+  assert.deepStrictEqual([sansCodePostal.localisation, sansCodePostal.rayon_km, sansCodePostal.pays], ["Belleville", undefined, "SN"]);
+  const crmDeuxLieux = M.creer({ biens: [{ ...bienGeo, agence_id: "700" }] });
+  const deuxLieux = await etapeLire(mailGeo, confGeo);
+  const localisation = "23000 Belleville ou 46000 Hautbourg";
+  deuxLieux.extraction.recherche = { localisation, budget_max: 250000 };
+  await etapeBien(deuxLieux, crmDeuxLieux, confGeo);
+  await etapeContact(deuxLieux, crmDeuxLieux, confGeo);
+  const projetDeuxLieux = deuxLieux.actions.find((action) => action.op === "creerRecherche").donnees;
+  assert.deepStrictEqual([projetDeuxLieux.localisation, projetDeuxLieux.rayon_km, projetDeuxLieux.pays], [localisation, undefined, "SN"], "le rayon exige un seul code postal");
+
   /* ---- Immofacile en réel contre un faux serveur ---- */
   const vus = []; let sr = null;
   const fake = async (url, o = {}) => {
@@ -108,6 +132,12 @@ const LBC = (n, date, corps) => ({ expediteur: '"Paul via leboncoin" <abc123xyz@
   const r1 = await imf.creerRecherche(5, { transaction: "vente", type: "maison", localisation: "46000 Cahors", budget_max: 275000, surface_min: 96, pieces_min: 4, libelle: "Leboncoin", comment: "Conversation — 1 message(s)" });
   assert.strictEqual(r1.id, 42);
   assert.deepStrictEqual(sr.criteria.map((c) => [c.id, c.operator, c.value]), [["TypeTransaction", "EGAL", "Vente"], ["TypeBien", "EGAL", "2"], ["CPVille", "CONTIENT", "46000 Cahors"], ["Prix", "INFERIEUR", "275000"], ["Surface", "SUPERIEUR", "96"], ["NbPieces", "SUPERIEUR", "4"]]);
+  await imf.creerRecherche(5, etranger);
+  assert.deepStrictEqual(sr.criteria.filter((c) => ["CPVille", "64", "1725"].includes(c.id)), [
+    { id: "CPVille", operator: "CONTIENT", value: "23000 Belleville" },
+    { id: "64", operator: "INFERIEUR", value: "15" },
+    { id: "1725", operator: "EGAL", value: "SN" },
+  ]);
   await imf.majRecherche(5, 42, { comment: "Conversation — 2 message(s)" });
   assert.strictEqual(sr.comment, "Conversation — 2 message(s)");
   assert.strictEqual((await imf.ajouterAction(5, { texte: "message", negociateur: "500" })).id, 7);

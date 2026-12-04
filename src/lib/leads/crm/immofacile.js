@@ -222,6 +222,10 @@ const creer = (cfg = {}) => {
     if (r.transaction) c.push({ id: await cleRecherche("TypeTransaction"), operator: "EGAL", value: r.transaction === "location" ? "Location" : "Vente" });
     if (r.type) { const code = await codeType(r.type).catch(() => null); if (code) c.push({ id: await cleRecherche("TypeBien"), operator: "EGAL", value: code }); }
     if (r.localisation) c.push({ id: await cleRecherche("CPVille", "CPVilleweb"), operator: "CONTIENT", value: String(r.localisation) });
+    // Dans un projet, le critère 64 est une distance maximale en km. Dans un bien, il contient des coordonnées.
+    if (r.localisation && Number.isSafeInteger(r.rayon_km) && r.rayon_km > 0)
+      c.push({ id: "64", operator: "INFERIEUR", value: String(r.rayon_km) });
+    if (/^[A-Z]{2}$/.test(r.pays || "")) c.push({ id: "1725", operator: "EGAL", value: r.pays });
     if (r.budget_max) c.push({ id: await cleRecherche("Prix"), operator: "INFERIEUR", value: String(r.budget_max) });
     if (r.surface_min) c.push({ id: await cleRecherche("Surface"), operator: "SUPERIEUR", value: String(r.surface_min) });
     if (r.pieces_min) c.push({ id: await cleRecherche("NbPieces", "NbPiece"), operator: "SUPERIEUR", value: String(r.pieces_min) });

@@ -341,7 +341,19 @@ const etapeContact = async (d, crm, conf = {}) => {
     if (projetValide) { if (comment) d.actions.push({ op: "majRecherche", id: dos.recherche_id, donnees: { comment } }); }
     else {
       const cr = criteresProjet(r, rbBien, conf.marges_projet);
-      if (cr) d.actions.push({ op: "creerRecherche", donnees: { ...cr, libelle: `${r.portail_nom || r.portail || "Demande"}${rbBien && rbBien.reference ? " — réf. " + rbBien.reference : ""}`, comment } });
+      if (cr) {
+        const geo = conf.geographie_recherche || {};
+        const rayon = Number(geo.rayon_km);
+        const lieu = String(cr.localisation || "").trim();
+        const codesPostaux = lieu.match(/\b\d{5}\b/g) || [];
+        // Garder le centre déjà transmis. Le rayon suppose un code postal unique en début de champ.
+        if (Number.isSafeInteger(rayon) && rayon > 0 && /^\d{5}(?:\s|$)/.test(lieu) && codesPostaux.length === 1 && !/[,;/\n]/.test(lieu))
+          cr.rayon_km = rayon;
+        // Le pays correspond à l'unité commerciale qui reçoit cette demande.
+        const pays = String(geo.pays_par_agence?.[ag.agence?.id] || "").toUpperCase().trim();
+        if (/^[A-Z]{2}$/.test(pays)) cr.pays = pays;
+        d.actions.push({ op: "creerRecherche", donnees: { ...cr, libelle: `${r.portail_nom || r.portail || "Demande"}${rbBien && rbBien.reference ? " — réf. " + rbBien.reference : ""}`, comment } });
+      }
     }
   }
   if (ok && actif.action && conf.action_lead && r.message) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" — ").slice(0, 4000), date: d.date_mail || null } });

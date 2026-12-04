@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.6 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.7 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.6" : "dev";
+    var VERSION2 = true ? "2.30.7" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -95915,7 +95915,17 @@ var require_traiter = __commonJS({
           if (comment) d.actions.push({ op: "majRecherche", id: dos.recherche_id, donnees: { comment } });
         } else {
           const cr = criteresProjet(r, rbBien, conf.marges_projet);
-          if (cr) d.actions.push({ op: "creerRecherche", donnees: { ...cr, libelle: `${r.portail_nom || r.portail || "Demande"}${rbBien && rbBien.reference ? " \u2014 r\xE9f. " + rbBien.reference : ""}`, comment } });
+          if (cr) {
+            const geo = conf.geographie_recherche || {};
+            const rayon = Number(geo.rayon_km);
+            const lieu = String(cr.localisation || "").trim();
+            const codesPostaux = lieu.match(/\b\d{5}\b/g) || [];
+            if (Number.isSafeInteger(rayon) && rayon > 0 && /^\d{5}(?:\s|$)/.test(lieu) && codesPostaux.length === 1 && !/[,;/\n]/.test(lieu))
+              cr.rayon_km = rayon;
+            const pays = String(geo.pays_par_agence?.[ag.agence?.id] || "").toUpperCase().trim();
+            if (/^[A-Z]{2}$/.test(pays)) cr.pays = pays;
+            d.actions.push({ op: "creerRecherche", donnees: { ...cr, libelle: `${r.portail_nom || r.portail || "Demande"}${rbBien && rbBien.reference ? " \u2014 r\xE9f. " + rbBien.reference : ""}`, comment } });
+          }
         }
       }
       if (ok && actif.action && conf.action_lead && r.message) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" \u2014 ").slice(0, 4e3), date: d.date_mail || null } });
@@ -96492,6 +96502,9 @@ var require_immofacile = __commonJS({
           if (code) c.push({ id: await cleRecherche("TypeBien"), operator: "EGAL", value: code });
         }
         if (r.localisation) c.push({ id: await cleRecherche("CPVille", "CPVilleweb"), operator: "CONTIENT", value: String(r.localisation) });
+        if (r.localisation && Number.isSafeInteger(r.rayon_km) && r.rayon_km > 0)
+          c.push({ id: "64", operator: "INFERIEUR", value: String(r.rayon_km) });
+        if (/^[A-Z]{2}$/.test(r.pays || "")) c.push({ id: "1725", operator: "EGAL", value: r.pays });
         if (r.budget_max) c.push({ id: await cleRecherche("Prix"), operator: "INFERIEUR", value: String(r.budget_max) });
         if (r.surface_min) c.push({ id: await cleRecherche("Surface"), operator: "SUPERIEUR", value: String(r.surface_min) });
         if (r.pieces_min) c.push({ id: await cleRecherche("NbPieces", "NbPiece"), operator: "SUPERIEUR", value: String(r.pieces_min) });
@@ -97977,6 +97990,7 @@ var require_conf = __commonJS({
     var charger = async () => {
       const t = await tables();
       const R = await reglages();
+      const reglagesCrm = json(R.crm_reglages, {});
       const [agences, personnes, regles, absences, origines, siege, portails] = await Promise.all([t.agences.getRows({}), t.personnes.getRows({}), t.regles.getRows({}), t.absences.getRows({}), t.origines.getRows({}), t.siege.getRows({}), t.portails.getRows({})]);
       const lignes = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolean);
       const idMoteur = new Map(personnes.map((p) => [p.id, p.crm_id ? String(p.crm_id) : "p" + p.id]));
@@ -98022,11 +98036,12 @@ var require_conf = __commonJS({
         etapes: json(R.etapes, {}),
         notifier_relances: R.notifier_relances || "negociateur",
         marges_projet: json(R.marges_projet, {}),
+        geographie_recherche: R.crm === "immofacile" ? reglagesCrm.geographie_recherche : void 0,
         commentaire: { max: +R.commentaire_max || 6e3 },
         /* recherche par photo : le dossier d'images public du client (celui du bot) */
         rapprochement: { photos_dossier: (json(R.bot, {}) || {}).photos || null },
         action_lead: (() => {
-          const v = R.action_lead || json(R.crm_reglages, {}).action_lead;
+          const v = R.action_lead || reglagesCrm.action_lead;
           return v ? isFinite(+v) ? +v : v : null;
         })(),
         portails: portails.filter((p) => p.actif !== false).map((p) => ({ id: "declare_" + p.id, nom: p.nom, domaines: liste(p.domaines), objets_lead: lignes(p.objets_lead), objets_non_lead: lignes(p.objets_non_lead), libelles: json(p.libelles, {}), reference: p.reference || null, nature: p.nature || "lead" })),
@@ -98079,7 +98094,7 @@ var require_conf = __commonJS({
         const lu = await require_routage_tables().lireRoutage(noms, fuseau || "Europe/Paris", { id });
         conf.routage = { ...lu, personnes: lu.personnes.map((p) => ({ ...p, alias: p.alias || [] })) };
       }
-      const crm = { type: R.crm, reglages: json(R.crm_reglages, {}), prefixe: R.prefixe_secrets || "LEADS_CRM", mode: R.mode === "reel" ? "reel" : "ombre" };
+      const crm = { type: R.crm, reglages: reglagesCrm, prefixe: R.prefixe_secrets || "LEADS_CRM", mode: R.mode === "reel" ? "reel" : "ombre" };
       return { conf, crm, reglages: R, idMoteur };
     };
     module2.exports = { charger, reglages, liste, json, DEFAUT };

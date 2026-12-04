@@ -23,6 +23,7 @@ const reglages = async () => {
 const charger = async () => {
   const t = await tables();
   const R = await reglages();
+  const reglagesCrm = json(R.crm_reglages, {});
   const [agences, personnes, regles, absences, origines, siege, portails] = await Promise.all([t.agences.getRows({}), t.personnes.getRows({}), t.regles.getRows({}), t.absences.getRows({}), t.origines.getRows({}), t.siege.getRows({}), t.portails.getRows({})]);
   const lignes = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolean);
   const idMoteur = new Map(personnes.map((p) => [p.id, p.crm_id ? String(p.crm_id) : "p" + p.id]));
@@ -54,10 +55,11 @@ const charger = async () => {
     etapes: json(R.etapes, {}),
     notifier_relances: R.notifier_relances || "negociateur",
     marges_projet: json(R.marges_projet, {}),
+    geographie_recherche: R.crm === "immofacile" ? reglagesCrm.geographie_recherche : undefined,
     commentaire: { max: +R.commentaire_max || 6000 },
     /* recherche par photo : le dossier d'images public du client (celui du bot) */
     rapprochement: { photos_dossier: (json(R.bot, {}) || {}).photos || null },
-    action_lead: (() => { const v = R.action_lead || json(R.crm_reglages, {}).action_lead; return v ? (isFinite(+v) ? +v : v) : null; })(),
+    action_lead: (() => { const v = R.action_lead || reglagesCrm.action_lead; return v ? (isFinite(+v) ? +v : v) : null; })(),
     portails: portails.filter((p) => p.actif !== false).map((p) => ({ id: "declare_" + p.id, nom: p.nom, domaines: liste(p.domaines), objets_lead: lignes(p.objets_lead), objets_non_lead: lignes(p.objets_non_lead), libelles: json(p.libelles, {}), reference: p.reference || null, nature: p.nature || "lead" })),
     agences: agences.filter((a) => a.actif !== false).map((a) => ({ id: String(a.crm_id || "a" + a.id), nom: a.nom, boites: liste(a.boites), negociateur_defaut: a.negociateur_defaut ? (ref(a.negociateur_defaut) || {}).personne || a.negociateur_defaut : null })),
     origines: origines.map((o) => ({ id: o.crm_id ? (isFinite(+o.crm_id) ? +o.crm_id : o.crm_id) : null, code: o.code, libelle: o.libelle })),
@@ -84,7 +86,7 @@ const charger = async () => {
     const lu = await require("../routage-tables").lireRoutage(noms, fuseau || "Europe/Paris", { id });
     conf.routage = { ...lu, personnes: lu.personnes.map((p) => ({ ...p, alias: p.alias || [] })) };
   }
-  const crm = { type: R.crm, reglages: json(R.crm_reglages, {}), prefixe: R.prefixe_secrets || "LEADS_CRM", mode: R.mode === "reel" ? "reel" : "ombre" };
+  const crm = { type: R.crm, reglages: reglagesCrm, prefixe: R.prefixe_secrets || "LEADS_CRM", mode: R.mode === "reel" ? "reel" : "ombre" };
   return { conf, crm, reglages: R, idMoteur };
 };
 

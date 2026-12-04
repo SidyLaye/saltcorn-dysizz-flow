@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 2.30.7
+
+### Ajouté
+- Projets de recherche Immofacile : les réglages `geographie_recherche.rayon_km` et `geographie_recherche.pays_par_agence` de `crm_reglages` permettent d'ajouter un rayon au code postal déjà transmis et un pays par unité commerciale. Ces critères complètent la création d'un projet.
+
 ## 2.30.6
 
 ### Modifié
