@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 2.30.10
+
+### Corrigé
+- Leads : le courrier d'un propriétaire au sujet de son bien, de son mandat ou de la vente en cours (révocation ou résiliation du mandat, prix, visites, documents, réponse à une offre) n'est plus ignoré quand l'IA le rangeait dans « autre ». Cas constaté : une lettre « Résiliation du mandat de vente » classée « autre », transmise à personne. La consigne donnée à l'IA reçoit une catégorie de plus, « proprietaire ». Un mail lu ainsi (confiance d'au moins 0,7) est mis « à vérifier » : transmis au non automatisé, aucune écriture dans le CRM, aucun gabarit appris.
+- Les autres catégories, le schéma de réponse et la suite du traitement ne changent pas. Sur le banc de 77 mails réels, relus avec la nouvelle consigne : 0 erreur, deux lettres de propriétaire reconnues, aucune demande d'acheteur lue « proprietaire ».
+
 ## 2.30.9
 
 ### Corrigé

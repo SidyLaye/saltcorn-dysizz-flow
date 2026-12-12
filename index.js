@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.9 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.10 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.9" : "dev";
+    var VERSION2 = true ? "2.30.10" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -94421,7 +94421,7 @@ var require_ia2 = __commonJS({
     var CHAMPS_CONTACT = ["nom", "prenom", "email", "telephone", "message"];
     var CHAMPS_MOTIF = [...CHAMPS_CONTACT, ...CHAMPS_BIEN];
     var CHAMPS_RECHERCHE = ["recherche_type_bien", "recherche_localisation", "recherche_budget_max", "recherche_surface_min", "recherche_nb_pieces_min", "recherche_nb_chambres_min"];
-    var NATURES = ["lead", "recherche", "estimation", "reclamation", "notification", "test", "autre"];
+    var NATURES = ["lead", "recherche", "estimation", "reclamation", "proprietaire", "notification", "test", "autre"];
     var SCHEMA = {
       type: "object",
       properties: {
@@ -94443,6 +94443,7 @@ lead \u2014 une personne identifiable s'int\xE9resse \xE0 un bien, \xE0 une anno
 recherche \u2014 une personne d\xE9crit ce qu'elle cherche, sans bien pr\xE9cis
 estimation \u2014 une personne veut faire estimer ou vendre son bien
 reclamation \u2014 une plainte d'un prospect (c'est aussi un lead)
+proprietaire \u2014 le propri\xE9taire d'un bien d\xE9j\xE0 confi\xE9 \xE0 l'agence \xE9crit au sujet de ce bien, de son mandat ou de la vente en cours (r\xE9vocation ou r\xE9siliation du mandat, prix, visites, documents) : ce n'est pas un acqu\xE9reur
 notification \u2014 message de service, publicit\xE9, facture, newsletter, sans prospect
 test \u2014 message de test
 autre \u2014 tout le reste : candidature (emploi, stage, alternance), offre de service ou de partenariat, d\xE9marchage
@@ -95063,7 +95064,7 @@ var require_lecture = __commonJS({
       if (r.portail === "inconnu" || !r.portail) return LEADS.includes(r.nature) ? manquantsImportants(r).length > 0 : true;
       return LEADS.includes(r.nature) && (r.manquants || []).includes("coordonnees");
     };
-    var NATURE_IA = { lead: "lead", reclamation: "lead", recherche: "recherche", estimation: "estimation", notification: "notification", test: "test", autre: "autre" };
+    var NATURE_IA = { lead: "lead", reclamation: "lead", proprietaire: "lead", recherche: "recherche", estimation: "estimation", notification: "notification", test: "test", autre: "autre" };
     var lire = async (mail, conf = {}, opts = {}) => {
       const r = extraire(mail, conf);
       r.lu_par = ["regles"];
@@ -95140,6 +95141,7 @@ var require_lecture = __commonJS({
         else r.lecture.etapes.push(`IA peu s\xFBre (${s.confiance_nature}) : \xE0 relire`);
       } else if (r.portail === "inconnu" && !LEADS.includes(nia) && s.confiance_nature >= 0.8) r.nature = nia;
       if (s.nature === "reclamation") r.reclamation = true;
+      if (s.nature === "proprietaire" && s.confiance_nature >= 0.7) r.proprietaire_ecrit = true;
       if ((r.portail === "inconnu" || !r.portail) && s.source) r.portail_nom = r.portail_nom && r.portail_nom !== r.portail_inconnu ? r.portail_nom : s.source;
       A.versExtraction(r, s, "ia");
       recalculer(r, { texte, conf });
@@ -95796,6 +95798,7 @@ var require_traiter = __commonJS({
       if (r.suspect) d.motifs.push("\xE0 v\xE9rifier : " + r.suspect);
       if (r.reclamation) d.motifs.push("\xE0 v\xE9rifier : r\xE9clamation (lue par l'IA), \xE0 traiter par une personne");
       if (FIN_MANDAT.test(d.interne.texte_mail)) d.motifs.push("\xE0 v\xE9rifier : le mail vient d'un propri\xE9taire au sujet de son mandat (r\xE9vocation ou r\xE9siliation de mandat \xE9crite dans le mail), pas d'un acqu\xE9reur");
+      else if (r.proprietaire_ecrit) d.motifs.push("\xE0 v\xE9rifier : le mail vient d'un propri\xE9taire au sujet de son bien ou de son mandat (lu par l'IA), pas d'un acqu\xE9reur");
       for (const x of r.remarques || []) d.alertes.push(x);
       if (r.nature_corrigee) d.alertes.push(`${r.portail_nom || r.portail} : ${r.nature_corrigee}`);
       if (r.a_un_bien_a_vendre) d.alertes.push("le prospect dit avoir aussi un bien \xE0 vendre : vendeur potentiel");

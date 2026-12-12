@@ -55,7 +55,8 @@ const aCompleter = (r) => {
   return LEADS.includes(r.nature) && (r.manquants || []).includes("coordonnees");
 };
 
-const NATURE_IA = { lead: "lead", reclamation: "lead", recherche: "recherche", estimation: "estimation", notification: "notification", test: "test", autre: "autre" };
+/* « proprietaire » : le mail est suivi comme une demande (jamais ignoré) et marqué pour partir au non automatisé (traiter.js) */
+const NATURE_IA = { lead: "lead", reclamation: "lead", proprietaire: "lead", recherche: "recherche", estimation: "estimation", notification: "notification", test: "test", autre: "autre" };
 
 const lire = async (mail, conf = {}, opts = {}) => {
   const r = extraire(mail, conf);
@@ -126,6 +127,7 @@ const lire = async (mail, conf = {}, opts = {}) => {
     else r.lecture.etapes.push(`IA peu sûre (${s.confiance_nature}) : à relire`);
   } else if (r.portail === "inconnu" && !LEADS.includes(nia) && s.confiance_nature >= 0.8) r.nature = nia;
   if (s.nature === "reclamation") r.reclamation = true;
+  if (s.nature === "proprietaire" && s.confiance_nature >= 0.7) r.proprietaire_ecrit = true;
   if ((r.portail === "inconnu" || !r.portail) && s.source) r.portail_nom = r.portail_nom && r.portail_nom !== r.portail_inconnu ? r.portail_nom : s.source;
 
   /* Les valeurs des règles et du gabarit restent prioritaires ; l'IA comble les trous. */

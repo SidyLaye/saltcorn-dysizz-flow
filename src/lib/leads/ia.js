@@ -16,7 +16,7 @@ const CHAMPS_BIEN = ["reference", "type_bien", "nb_pieces", "surface", "prix", "
 const CHAMPS_CONTACT = ["nom", "prenom", "email", "telephone", "message"];
 const CHAMPS_MOTIF = [...CHAMPS_CONTACT, ...CHAMPS_BIEN];
 const CHAMPS_RECHERCHE = ["recherche_type_bien", "recherche_localisation", "recherche_budget_max", "recherche_surface_min", "recherche_nb_pieces_min", "recherche_nb_chambres_min"];
-const NATURES = ["lead", "recherche", "estimation", "reclamation", "notification", "test", "autre"];
+const NATURES = ["lead", "recherche", "estimation", "reclamation", "proprietaire", "notification", "test", "autre"];
 
 const SCHEMA = {
   type: "object",
@@ -37,6 +37,7 @@ lead — une personne identifiable s'intéresse à un bien, à une annonce, ou v
 recherche — une personne décrit ce qu'elle cherche, sans bien précis
 estimation — une personne veut faire estimer ou vendre son bien
 reclamation — une plainte d'un prospect (c'est aussi un lead)
+proprietaire — le propriétaire d'un bien déjà confié à l'agence écrit au sujet de ce bien, de son mandat ou de la vente en cours (révocation ou résiliation du mandat, prix, visites, documents) : ce n'est pas un acquéreur
 notification — message de service, publicité, facture, newsletter, sans prospect
 test — message de test
 autre — tout le reste : candidature (emploi, stage, alternance), offre de service ou de partenariat, démarchage

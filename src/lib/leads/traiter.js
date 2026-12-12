@@ -189,6 +189,8 @@ const etapeLire = async (mail, conf = {}, opts = {}) => {
        dans le CRM n'est pas toujours celle du propriétaire du bien : le contrôle de l'étape « contact » ne suffit pas. */
   if (r.reclamation) d.motifs.push("à vérifier : réclamation (lue par l'IA), à traiter par une personne");
   if (FIN_MANDAT.test(d.interne.texte_mail)) d.motifs.push("à vérifier : le mail vient d'un propriétaire au sujet de son mandat (révocation ou résiliation de mandat écrite dans le mail), pas d'un acquéreur");
+  /* courrier d'un propriétaire reconnu par l'IA seule (prix, visites, documents…) : même chemin */
+  else if (r.proprietaire_ecrit) d.motifs.push("à vérifier : le mail vient d'un propriétaire au sujet de son bien ou de son mandat (lu par l'IA), pas d'un acquéreur");
   for (const x of r.remarques || []) d.alertes.push(x);
   if (r.nature_corrigee) d.alertes.push(`${r.portail_nom || r.portail} : ${r.nature_corrigee}`);
   if (r.a_un_bien_a_vendre) d.alertes.push("le prospect dit avoir aussi un bien à vendre : vendeur potentiel");
