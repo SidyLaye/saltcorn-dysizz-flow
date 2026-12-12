@@ -133,6 +133,10 @@ const fetchJson = async (url, init, delai = 60000) => {
   } finally { clearTimeout(t); }
 };
 
+/* modèles qui ont refusé le réglage « temperature » depuis le démarrage (voir FOURNISSEURS.saltcorn) */
+const SANS_TEMPERATURE = new Set();
+const refuseLaTemperature = (e) => { const t = String((e && e.message) || e || ""); return /temperature/i.test(t) && /unsupported|not supported|does not support/i.test(t); };
+
 const FOURNISSEURS = {
   /* plugin « large-language-model » de Saltcorn déjà réglé par le client */
   saltcorn: () => async (prompt, schema = SCHEMA, nom = "extraction", modele = null) => {
@@ -140,8 +144,18 @@ const FOURNISSEURS = {
     const st = require("@saltcorn/data/db/state").getState();
     const f = st.functions && st.functions.llm_generate;
     if (!f) throw new Error("plugin large-language-model absent ou non réglé");
-    /* modèle de lecture des mails (réglage ia_modele, ex. gpt-5-mini : banc du 09/11) ; sinon celui du plugin */
-    const compl = await f.run(prompt, { ...(modele ? { model: modele } : {}), temperature: 0, tools: [{ type: "function", function: { name: nom, description: nom === "extraction" ? "Données lues dans le mail" : "Réponse structurée", parameters: schema } }], tool_choice: { type: "function", function: { name: nom } } });
+    /* modèle de lecture des mails (réglage ia_modele) ; sinon celui du plugin */
+    const appel = (sansTemperature) => f.run(prompt, { ...(modele ? { model: modele } : {}), temperature: sansTemperature ? null : 0, tools: [{ type: "function", function: { name: nom, description: nom === "extraction" ? "Données lues dans le mail" : "Réponse structurée", parameters: schema } }], tool_choice: { type: "function", function: { name: nom } } });
+    /* Certains modèles refusent le réglage « temperature », et le plugin ne le retire que pour ceux qu'il connaît (panne du 11/12 :
+       gpt-5-mini retiré par OpenAI, ses remplaçants le refusent). Au refus, le modèle est rappelé sans le réglage (null = « ne pas
+       l'envoyer » pour le plugin) et retenu : ses appels suivants partent directement sans lui. */
+    const m = modele || "";
+    let compl;
+    if (SANS_TEMPERATURE.has(m)) compl = await appel(true);
+    else {
+      try { compl = await appel(false); }
+      catch (e) { if (!refuseLaTemperature(e)) throw e; SANS_TEMPERATURE.add(m); compl = await appel(true); }
+    }
     if (typeof compl === "string") return compl;
     const tc = compl && compl.tool_calls && compl.tool_calls[0];
     if (tc) return tc.input || (tc.function && tc.function.arguments);

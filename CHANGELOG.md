@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 2.30.8
+
+### Corrigé
+- Lecture des mails par l'IA (plugin large-language-model) : un modèle qui refuse le réglage « temperature » est rappelé sans ce réglage, puis appelé directement sans lui. Le plugin ne le retire que pour les modèles qu'il connaît ; les modèles qui remplacent `gpt-5-mini` (retiré par OpenAI le 11/12/2026) le refusent, et toute lecture échouait avec eux. Les modèles qui acceptent le réglage gardent la température 0 ; le prompt, le schéma et la suite du traitement ne changent pas.
+
 ## 2.30.7
 
 ### Ajouté

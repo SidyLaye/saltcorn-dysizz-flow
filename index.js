@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.7 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.8 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.7" : "dev";
+    var VERSION2 = true ? "2.30.8" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -94563,13 +94563,30 @@ ${String(texte || "").slice(0, max)}
         clearTimeout(t);
       }
     };
+    var SANS_TEMPERATURE = /* @__PURE__ */ new Set();
+    var refuseLaTemperature = (e) => {
+      const t = String(e && e.message || e || "");
+      return /temperature/i.test(t) && /unsupported|not supported|does not support/i.test(t);
+    };
     var FOURNISSEURS = {
       /* plugin « large-language-model » de Saltcorn déjà réglé par le client */
       saltcorn: () => async (prompt, schema = SCHEMA, nom = "extraction", modele = null) => {
         const st = require("@saltcorn/data/db/state").getState();
         const f = st.functions && st.functions.llm_generate;
         if (!f) throw new Error("plugin large-language-model absent ou non r\xE9gl\xE9");
-        const compl = await f.run(prompt, { ...modele ? { model: modele } : {}, temperature: 0, tools: [{ type: "function", function: { name: nom, description: nom === "extraction" ? "Donn\xE9es lues dans le mail" : "R\xE9ponse structur\xE9e", parameters: schema } }], tool_choice: { type: "function", function: { name: nom } } });
+        const appel = (sansTemperature) => f.run(prompt, { ...modele ? { model: modele } : {}, temperature: sansTemperature ? null : 0, tools: [{ type: "function", function: { name: nom, description: nom === "extraction" ? "Donn\xE9es lues dans le mail" : "R\xE9ponse structur\xE9e", parameters: schema } }], tool_choice: { type: "function", function: { name: nom } } });
+        const m = modele || "";
+        let compl;
+        if (SANS_TEMPERATURE.has(m)) compl = await appel(true);
+        else {
+          try {
+            compl = await appel(false);
+          } catch (e) {
+            if (!refuseLaTemperature(e)) throw e;
+            SANS_TEMPERATURE.add(m);
+            compl = await appel(true);
+          }
+        }
         if (typeof compl === "string") return compl;
         const tc = compl && compl.tool_calls && compl.tool_calls[0];
         if (tc) return tc.input || tc.function && tc.function.arguments;
