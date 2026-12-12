@@ -116,6 +116,11 @@ const vide = () => ({ statut: "ignore", motifs: [], actions: [], alertes: [] });
 const actifs = (conf) => Object.fromEntries(ETAPES.map((k) => [k, !(conf.etapes && conf.etapes[k] === false)]));
 const dateDuMail = (mail) => mail.date || mail.date_envoi || null;
 
+/* Révoquer, résilier, dénoncer un mandat ou y mettre fin, dans la même phrase (français, anglais) : c'est le
+   propriétaire qui écrit. « sous mandat exclusif », « date de fin du mandat », « je vous donne mandat » ne suffisent pas. */
+const FIN = "(?:r[ée]vo(?:cation|qu\\p{L}*|k\\p{L}*)|r[ée]sili\\p{L}*|d[ée]non(?:ciation|c\\p{L}*)|me(?:ttre|ts|ttons|ttez) fin|terminat\\p{L}*|cancel\\p{L}*)";
+const FIN_MANDAT = new RegExp(`(?<!\\p{L})${FIN}(?!\\p{L})[^.!?\\n]{0,80}(?<!\\p{L})mandate?s?(?!\\p{L})|(?<!\\p{L})mandate?s?(?!\\p{L})[^.!?\\n]{0,80}(?<!\\p{L})${FIN}(?!\\p{L})`, "iu");
+
 /* 1. Lire : règles → gabarits appris → IA, puis fil de conversation et dossiers déjà connus. */
 const etapeLire = async (mail, conf = {}, opts = {}) => {
   const t0 = Date.now();
@@ -177,6 +182,13 @@ const etapeLire = async (mail, conf = {}, opts = {}) => {
     return fin();
   }
   if (r.suspect) d.motifs.push("à vérifier : " + r.suspect);
+  /* Jamais automatisés (cas du 12/12 : une demande de confirmation de révocation de mandat, lue « réclamation » par l'IA,
+     partait comme une demande d'achat) :
+     - une réclamation lue par l'IA : c'est une personne qui la traite ;
+     - un mail qui parle de mettre fin à un mandat : c'est le propriétaire qui écrit, pas un acquéreur. La fiche retrouvée
+       dans le CRM n'est pas toujours celle du propriétaire du bien : le contrôle de l'étape « contact » ne suffit pas. */
+  if (r.reclamation) d.motifs.push("à vérifier : réclamation (lue par l'IA), à traiter par une personne");
+  if (FIN_MANDAT.test(d.interne.texte_mail)) d.motifs.push("à vérifier : le mail vient d'un propriétaire au sujet de son mandat (révocation ou résiliation de mandat écrite dans le mail), pas d'un acquéreur");
   for (const x of r.remarques || []) d.alertes.push(x);
   if (r.nature_corrigee) d.alertes.push(`${r.portail_nom || r.portail} : ${r.nature_corrigee}`);
   if (r.a_un_bien_a_vendre) d.alertes.push("le prospect dit avoir aussi un bien à vendre : vendeur potentiel");
@@ -517,4 +529,4 @@ const executer = async (dossier, crm, { mode = "ombre", ecrireAVerifier = false 
   return { contactId, rechercheId, consentement, consentementVerifie, resultats: res };
 };
 
-module.exports = { traiter, executer, controleLecture, preuveEml, trouverAgence, choisirDossier, criteresProjet, NATURES_LEAD, ETAPES, etapeLire, etapeBien, etapeContact, etapeConsentement, etapeDestinataires, conclure, nettoyer };
+module.exports = { traiter, executer, FIN_MANDAT, controleLecture, preuveEml, trouverAgence, choisirDossier, criteresProjet, NATURES_LEAD, ETAPES, etapeLire, etapeBien, etapeContact, etapeConsentement, etapeDestinataires, conclure, nettoyer };

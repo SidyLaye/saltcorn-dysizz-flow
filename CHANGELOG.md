@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 2.30.9
+
+### Corrigé
+- Leads : une réclamation et un courrier de fin de mandat ne sont plus traités comme une demande d'achat. Cas constaté : une demande de confirmation de révocation de mandat, lue « réclamation » par l'IA, donc suivie comme un lead ; le bien et le négociateur étaient trouvés, et la fiche retrouvée dans le CRM n'était pas celle du propriétaire du bien, si bien que le contrôle existant (« le contact est le propriétaire du bien ») ne jouait pas. Deux règles fixes mettent désormais le lead « à vérifier » (transmis au non automatisé, aucune écriture dans le CRM) :
+  - une réclamation lue par l'IA est toujours traitée par une personne ;
+  - un mail qui parle de révoquer, résilier ou dénoncer un mandat, ou d'y mettre fin (français, anglais), quelle que soit la lecture.
+- La consigne donnée à l'IA ne change pas.
+
 ## 2.30.8
 
 ### Corrigé

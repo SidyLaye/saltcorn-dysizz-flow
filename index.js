@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.8 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.9 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.8" : "dev";
+    var VERSION2 = true ? "2.30.9" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -95720,6 +95720,8 @@ var require_traiter = __commonJS({
     var vide = () => ({ statut: "ignore", motifs: [], actions: [], alertes: [] });
     var actifs = (conf) => Object.fromEntries(ETAPES.map((k) => [k, !(conf.etapes && conf.etapes[k] === false)]));
     var dateDuMail = (mail) => mail.date || mail.date_envoi || null;
+    var FIN = "(?:r[\xE9e]vo(?:cation|qu\\p{L}*|k\\p{L}*)|r[\xE9e]sili\\p{L}*|d[\xE9e]non(?:ciation|c\\p{L}*)|me(?:ttre|ts|ttons|ttez) fin|terminat\\p{L}*|cancel\\p{L}*)";
+    var FIN_MANDAT = new RegExp(`(?<!\\p{L})${FIN}(?!\\p{L})[^.!?\\n]{0,80}(?<!\\p{L})mandate?s?(?!\\p{L})|(?<!\\p{L})mandate?s?(?!\\p{L})[^.!?\\n]{0,80}(?<!\\p{L})${FIN}(?!\\p{L})`, "iu");
     var etapeLire = async (mail, conf = {}, opts = {}) => {
       const t0 = Date.now();
       const r = await lire(mail, conf, { ia: opts.ia, gabarits: opts.gabarits, budget: opts.budget, noter: opts.noter });
@@ -95792,6 +95794,8 @@ var require_traiter = __commonJS({
         return fin();
       }
       if (r.suspect) d.motifs.push("\xE0 v\xE9rifier : " + r.suspect);
+      if (r.reclamation) d.motifs.push("\xE0 v\xE9rifier : r\xE9clamation (lue par l'IA), \xE0 traiter par une personne");
+      if (FIN_MANDAT.test(d.interne.texte_mail)) d.motifs.push("\xE0 v\xE9rifier : le mail vient d'un propri\xE9taire au sujet de son mandat (r\xE9vocation ou r\xE9siliation de mandat \xE9crite dans le mail), pas d'un acqu\xE9reur");
       for (const x of r.remarques || []) d.alertes.push(x);
       if (r.nature_corrigee) d.alertes.push(`${r.portail_nom || r.portail} : ${r.nature_corrigee}`);
       if (r.a_un_bien_a_vendre) d.alertes.push("le prospect dit avoir aussi un bien \xE0 vendre : vendeur potentiel");
@@ -96115,7 +96119,7 @@ var require_traiter = __commonJS({
       }
       return { contactId, rechercheId, consentement, consentementVerifie, resultats: res };
     };
-    module2.exports = { traiter, executer, controleLecture, preuveEml, trouverAgence, choisirDossier, criteresProjet, NATURES_LEAD, ETAPES, etapeLire, etapeBien, etapeContact, etapeConsentement, etapeDestinataires, conclure, nettoyer };
+    module2.exports = { traiter, executer, FIN_MANDAT, controleLecture, preuveEml, trouverAgence, choisirDossier, criteresProjet, NATURES_LEAD, ETAPES, etapeLire, etapeBien, etapeContact, etapeConsentement, etapeDestinataires, conclure, nettoyer };
   }
 });
 
