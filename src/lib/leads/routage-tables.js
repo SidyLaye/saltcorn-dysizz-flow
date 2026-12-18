@@ -64,6 +64,29 @@ const versIdentifiant = (conf, eq, champ) => {
   return out;
 };
 
+/* Une même personne peut avoir plusieurs lignes dans l'équipe, avec la même adresse (ex. une ligne « assistante » et une
+   ligne « négociateur » quand elle a aussi un compte dans le CRM). Son congé vaut pour toutes ses lignes, quelle que soit
+   celle choisie dans le formulaire. Les lignes sans adresse ne sont jamais rapprochées ; une ligne qui a déjà son propre
+   congé sur les mêmes dates n'en reçoit pas un second. */
+const adresse = (p) => String((p && p.email) || "").trim().toLowerCase();
+const absencesParAdresse = (abs, eq) => {
+  const parAdresse = new Map();
+  for (const p of eq) if (adresse(p)) parAdresse.set(adresse(p), [...(parAdresse.get(adresse(p)) || []), p]);
+  const cle = (a, personne) => [personne, String(a.debut), String(a.fin)].join("|");
+  const deja = new Set(abs.map((a) => cle(a, String(a.personne))));
+  const out = [...abs];
+  for (const a of abs) {
+    const p = eq.find((x) => String(x.id) === String(a.personne));
+    for (const autre of parAdresse.get(adresse(p)) || []) {
+      const k = cle(a, String(autre.id));
+      if (deja.has(k)) continue;
+      deja.add(k);
+      out.push({ ...a, personne: autre.id });
+    }
+  }
+  return out;
+};
+
 const lireRoutageLignes = async (noms = {}, fuseau = "Europe/Paris") => {
   const Table = require("@saltcorn/data/models/table");
   const n = { ...NOMS, ...(noms || {}) };
@@ -98,7 +121,7 @@ const lireRoutageLignes = async (noms = {}, fuseau = "Europe/Paris") => {
         adresses_libres: String(r.adresses_libres || "").split(/[\s,;]+/).filter((x) => x.includes("@")), actif: true,
       };
     }),
-    absences: abs.map((a) => ({ personne_id: a.personne, debut: jourDe(a.debut, fuseau), fin: jourDe(a.fin, fuseau),
+    absences: absencesParAdresse(abs, eq).map((a) => ({ personne_id: a.personne, debut: jourDe(a.debut, fuseau), fin: jourDe(a.fin, fuseau),
       remplacant: a.remplacant ? ref(a.remplacant) : /@/.test(String(a.remplacant_adresse || "")) ? { email: String(a.remplacant_adresse).trim() } : null, motif: a.motif })),
     siege: cp.filter((d) => (!d.portee || d.portee === "tous") && !conditionDe(d)).map((d) => d.email).filter(Boolean),
     /* copies ciblées : les membres de l'agence ou du groupe aujourd'hui, ou les personnes choisies */

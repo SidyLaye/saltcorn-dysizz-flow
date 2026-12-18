@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 2.30.11
+
+### Corrigé
+- Leads, règles d'envoi lues dans les tables : le congé d'une personne vaut pour toutes ses lignes de l'équipe qui ont la même adresse (par exemple une ligne « assistante » et une ligne « négociateur » quand elle a aussi un compte dans le CRM), quelle que soit la ligne choisie dans le formulaire des absences. Cas constaté : un congé du 07 au 11/12 saisi sur la ligne négociatrice d'une assistante ; ses négociateurs continuaient de l'avoir comme assistante et le remplaçant ne recevait rien.
+- Les lignes sans adresse ne sont jamais rapprochées. Une ligne qui a déjà son propre congé aux mêmes dates n'en reçoit pas un second. Le reste du routage (règles, copies, mi-temps, départs) ne change pas.
+
 ## 2.30.10
 
 ### Corrigé

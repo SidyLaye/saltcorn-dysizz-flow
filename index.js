@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.10 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.30.11 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.10" : "dev";
+    var VERSION2 = true ? "2.30.11" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -96170,6 +96170,24 @@ var require_routage_tables = __commonJS({
       delete out.__equipe;
       return out;
     };
+    var adresse = (p) => String(p && p.email || "").trim().toLowerCase();
+    var absencesParAdresse = (abs, eq) => {
+      const parAdresse = /* @__PURE__ */ new Map();
+      for (const p of eq) if (adresse(p)) parAdresse.set(adresse(p), [...parAdresse.get(adresse(p)) || [], p]);
+      const cle = (a, personne) => [personne, String(a.debut), String(a.fin)].join("|");
+      const deja = new Set(abs.map((a) => cle(a, String(a.personne))));
+      const out = [...abs];
+      for (const a of abs) {
+        const p = eq.find((x) => String(x.id) === String(a.personne));
+        for (const autre of parAdresse.get(adresse(p)) || []) {
+          const k = cle(a, String(autre.id));
+          if (deja.has(k)) continue;
+          deja.add(k);
+          out.push({ ...a, personne: autre.id });
+        }
+      }
+      return out;
+    };
     var lireRoutageLignes = async (noms = {}, fuseau = "Europe/Paris") => {
       const Table = require("@saltcorn/data/models/table");
       const n = { ...NOMS, ...noms || {} };
@@ -96217,7 +96235,7 @@ var require_routage_tables = __commonJS({
             actif: true
           };
         }),
-        absences: abs.map((a) => ({
+        absences: absencesParAdresse(abs, eq).map((a) => ({
           personne_id: a.personne,
           debut: jourDe(a.debut, fuseau),
           fin: jourDe(a.fin, fuseau),
