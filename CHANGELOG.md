@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 2.31.1
+
+### Corrigé
+- Bot WhatsApp des leads, phrase sous une photo : parmi les phrases de la description qui parlent du sujet montré, celle dont c'est le premier propos passe d'abord. Une suite de la phrase d'avant (« On y accède… »), un titre en majuscules, une ligne de chauffage ou un projet passent en dernier. Le « local technique pour la piscine » n'est plus pris pour la piscine, ni le « salon de jardin » pour le séjour. Cas constaté : une terrasse sous un figuier décrite par la phrase du porche du gîte. Le tri des photos par l'IA ne change pas et n'est pas refait.
+
 ## 2.31.0
 
 ### Modifié

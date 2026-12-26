@@ -1,4 +1,4 @@
-/* dysizz-flow 2.31.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.31.1 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.31.0" : "dev";
+    var VERSION2 = true ? "2.31.1" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -98650,11 +98650,11 @@ var require_cartes = __commonJS({
     var crypto = require("crypto");
     var B = require_bot();
     var SUJETS = {
-      jardin: { quoi: "jardin, parc, terrain ou prairie", fr: "jardin|terrain|parc\\b|parcelle|hectare|prairie|verger|bois[\xE9e]e?s?\\b(?<!bois)|arbor", en: "garden|grounds|\\bland\\b|\\bpark\\b|meadow|orchard|hectare|wooded" },
+      jardin: { quoi: "jardin, parc, terrain ou prairie", fr: "(?<!(?:salon|abri|cabanon|rez)[ -]de[ -])jardin|terrain|parc\\b|parcelle|hectare|prairie|verger|bois[\xE9e]e?s?\\b(?<!bois)|arbor", en: "garden|grounds|\\bland\\b|\\bpark\\b|meadow|orchard|hectare|wooded" },
       vue: { quoi: "paysage ou panorama vu depuis le bien", fr: "\\bvues?\\b|panorama", en: "\\bviews?\\b|panoram|overlook" },
       terrasse: { quoi: "terrasse, balcon, cour ou patio", fr: "terrasse|balcon|\\bcour\\b|patio|loggia", en: "terrace|balcon|courtyard|patio|\\bdeck\\b" },
-      piscine: { quoi: "piscine", fr: "piscine", en: "\\bpool\\b" },
-      sejour: { quoi: "s\xE9jour, salon ou salle \xE0 manger", fr: "s[\xE9e]jour|salon|pi[\xE8e]ces? (?:de vie|[\xE0a] vivre|principale)|salle [\xE0a] manger", en: "living (?:room|area|space)|lounge|sitting room|dining room|reception room" },
+      piscine: { quoi: "piscine", fr: "(?<!(?:local|technique|machinerie|abri)[^,;.()]{0,25})piscine", en: "\\bpool\\b(?! ?(?:equipment|house|room|shed|pump|plant))" },
+      sejour: { quoi: "s\xE9jour, salon ou salle \xE0 manger", fr: "s[\xE9e]jour|salons?\\b(?! (?:de jardin|d['\u2019][\xE9e]t[\xE9e]))|pi[\xE8e]ces? (?:de vie|[\xE0a] vivre|principale)|salle [\xE0a] manger", en: "living (?:room|area|space)|lounge|sitting room|dining room|reception room" },
       cuisine: { quoi: "cuisine", fr: "cuisine|kitchenette", en: "kitchen" },
       chambre: { quoi: "chambre", fr: "chambre|suite parentale|dortoir", en: "bedroom|master suite" },
       bain: { quoi: "salle de bains ou salle d'eau", fr: "salles? (?:d['\u2019]\\s?eau|de bains?|de douche)|douche|baignoire", en: "bathroom|shower|bathtub" },
@@ -98688,11 +98688,17 @@ var require_cartes = __commonJS({
       const an = B.annonce(bien && bien.annonce) || {}, titre = sansAccent((an.titre_annonce || {})[langue]).trim();
       return String((an.description_annonce || {})[langue] || "").replace(/<[^>]+>/g, " ").split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«"-])/).map((s) => s.replace(/\s+/g, " ").replace(/^[-–•*\s]+/, "").replace(/[,;:\s]+$/, "")).filter((s) => s.length >= 15 && !/€|%|@|www\.|https?:|\d[\d .]{8,}\d/i.test(s) && sansAccent(s) !== titre && !/\b(honoraires?|frais|fees?|mandats?|agences?|agency|hamilton|selection|arieg ?'?immo|van den berg|toit 2 reve|groupe|contact\w*|telephone|phone|prix|price|notaires?|taxe|tax)\b/.test(sansAccent(s))).flatMap(extraits);
     };
+    var SUITE = /^(?:…|on (?:entre|arrive|acc[èe]de|d[ée]bouche|trouve) (?:alors|ensuite)|on y|celui|celle|ceux|cet|cette|ce|cela|son|sa|ses|du|de la|depuis|en face|en prolongement|au-dessus|au-dessous|[àa] (?:droite|gauche|c[ôo]t[ée])|contigu|attenant|puis|ensuite|this|these|from|to the (?:left|right)|opposite|adjoining|adjacent|next to|then|access is)(?![\wÀ-ÿ])/i;
+    var PRONOM = /^(?:ils?|elles?|it|they)(?![\wÀ-ÿ])/i;
+    var ETE = /cuisine d['’][ée]t[ée]|summer kitchen/i;
+    var PROJET = /chauffage|climatis|heating|libre cours|imagin|\bcr[ée]er\b|am[ée]nageables?|possibilit|pourrai|could be|potential/i;
+    var TITRE = (p) => p === p.toUpperCase();
+    var rang = (p, sujet, langue, nb) => Math.min(p.slice(0, p.search(RE[sujet][langue].oui)).split(/\s+/).length, 15) + 3 * (nb - 1) + (SUITE.test(p) ? 12 : PRONOM.test(p) ? 3 : 0) + (TITRE(p) ? 12 : 0) + (PROJET.test(p) ? 12 : 0) + (sujet === "cuisine" && ETE.test(p) ? 12 : 0);
     var photosDecrites = (bien, tri, langue) => {
       const actuelles = new Set(photosATrier(bien)), parSujet = /* @__PURE__ */ new Map();
       for (const x of tri && tri.sujets || []) if (x && SUJETS[x.sujet] && actuelles.has(x.image) && !parSujet.has(x.sujet)) parSujet.set(x.sujet, x.image);
       const ph = phrases(bien, langue), noms = Object.keys(SUJETS), nb = ph.map((p) => noms.filter((n2) => parleDe(p, n2, langue)).length);
-      const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).sort((a, b) => nb[a] - nb[b] || a - b)]));
+      const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).map((i) => [i, rang(ph[i], s, langue, nb[i])]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i]) => i)]));
       const prise = /* @__PURE__ */ new Map();
       const placer = (s, vues) => choix.get(s).some((i) => {
         if (vues.has(i)) return false;
@@ -99912,7 +99918,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.31.0",
+      version: "2.31.1",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",

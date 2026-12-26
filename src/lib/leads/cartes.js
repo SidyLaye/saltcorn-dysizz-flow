@@ -10,11 +10,11 @@ const B = require("./bot");
 
 /* sujet montré par une photo → mots de la description qui en parlent, en français et en anglais */
 const SUJETS = {
-  jardin: { quoi: "jardin, parc, terrain ou prairie", fr: "jardin|terrain|parc\\b|parcelle|hectare|prairie|verger|bois[ée]e?s?\\b(?<!bois)|arbor", en: "garden|grounds|\\bland\\b|\\bpark\\b|meadow|orchard|hectare|wooded" },
+  jardin: { quoi: "jardin, parc, terrain ou prairie", fr: "(?<!(?:salon|abri|cabanon|rez)[ -]de[ -])jardin|terrain|parc\\b|parcelle|hectare|prairie|verger|bois[ée]e?s?\\b(?<!bois)|arbor", en: "garden|grounds|\\bland\\b|\\bpark\\b|meadow|orchard|hectare|wooded" },
   vue: { quoi: "paysage ou panorama vu depuis le bien", fr: "\\bvues?\\b|panorama", en: "\\bviews?\\b|panoram|overlook" },
   terrasse: { quoi: "terrasse, balcon, cour ou patio", fr: "terrasse|balcon|\\bcour\\b|patio|loggia", en: "terrace|balcon|courtyard|patio|\\bdeck\\b" },
-  piscine: { quoi: "piscine", fr: "piscine", en: "\\bpool\\b" },
-  sejour: { quoi: "séjour, salon ou salle à manger", fr: "s[ée]jour|salon|pi[èe]ces? (?:de vie|[àa] vivre|principale)|salle [àa] manger", en: "living (?:room|area|space)|lounge|sitting room|dining room|reception room" },
+  piscine: { quoi: "piscine", fr: "(?<!(?:local|technique|machinerie|abri)[^,;.()]{0,25})piscine", en: "\\bpool\\b(?! ?(?:equipment|house|room|shed|pump|plant))" },
+  sejour: { quoi: "séjour, salon ou salle à manger", fr: "s[ée]jour|salons?\\b(?! (?:de jardin|d['’][ée]t[ée]))|pi[èe]ces? (?:de vie|[àa] vivre|principale)|salle [àa] manger", en: "living (?:room|area|space)|lounge|sitting room|dining room|reception room" },
   cuisine: { quoi: "cuisine", fr: "cuisine|kitchenette", en: "kitchen" },
   chambre: { quoi: "chambre", fr: "chambre|suite parentale|dortoir", en: "bedroom|master suite" },
   bain: { quoi: "salle de bains ou salle d'eau", fr: "salles? (?:d['’]\\s?eau|de bains?|de douche)|douche|baignoire", en: "bathroom|shower|bathtub" },
@@ -52,13 +52,21 @@ const phrases = (bien, langue) => {
     .flatMap(extraits);
 };
 
+/* une phrase qui prolonge la précédente (« On y accède… », « Du séjour, un escalier… ») se comprend mal seule sous une photo */
+const SUITE = /^(?:…|on (?:entre|arrive|acc[èe]de|d[ée]bouche|trouve) (?:alors|ensuite)|on y|celui|celle|ceux|cet|cette|ce|cela|son|sa|ses|du|de la|depuis|en face|en prolongement|au-dessus|au-dessous|[àa] (?:droite|gauche|c[ôo]t[ée])|contigu|attenant|puis|ensuite|this|these|from|to the (?:left|right)|opposite|adjoining|adjacent|next to|then|access is)(?![\wÀ-ÿ])/i;
+const PRONOM = /^(?:ils?|elles?|it|they)(?![\wÀ-ÿ])/i, ETE = /cuisine d['’][ée]t[ée]|summer kitchen/i;
+const PROJET = /chauffage|climatis|heating|libre cours|imagin|\bcr[ée]er\b|am[ée]nageables?|possibilit|pourrai|could be|potential/i;   // équipement technique ou projet, pas ce que montre la photo
+const TITRE = (p) => p === p.toUpperCase();   // ligne en majuscules : un titre, pas une description
+/* plus c'est petit, mieux la phrase convient : le sujet cité tôt, peu d'autres sujets, pas une suite de la phrase d'avant */
+const rang = (p, sujet, langue, nb) => Math.min(p.slice(0, p.search(RE[sujet][langue].oui)).split(/\s+/).length, 15) + 3 * (nb - 1) + (SUITE.test(p) ? 12 : PRONOM.test(p) ? 3 : 0) + (TITRE(p) ? 12 : 0) + (PROJET.test(p) ? 12 : 0) + (sujet === "cuisine" && ETE.test(p) ? 12 : 0);
+
 /* tri = { sujets: [{ image, sujet }] } dans l'ordre des photos → [{ image, texte }], 3 au plus : un sujet et une phrase différents par photo.
-   La phrase la plus propre au sujet passe d'abord ; une phrase déjà prise est cédée si l'autre photo en a une autre (couplage simple). */
+   La phrase qui parle surtout du sujet passe d'abord (rang) ; une phrase déjà prise est cédée si l'autre photo en a une autre (couplage simple). */
 const photosDecrites = (bien, tri, langue) => {
   const actuelles = new Set(photosATrier(bien)), parSujet = new Map();
   for (const x of (tri && tri.sujets) || []) if (x && SUJETS[x.sujet] && actuelles.has(x.image) && !parSujet.has(x.sujet)) parSujet.set(x.sujet, x.image);
   const ph = phrases(bien, langue), noms = Object.keys(SUJETS), nb = ph.map((p) => noms.filter((n) => parleDe(p, n, langue)).length);
-  const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).sort((a, b) => nb[a] - nb[b] || a - b)]));
+  const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).map((i) => [i, rang(ph[i], s, langue, nb[i])]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i]) => i)]));
   const prise = new Map();   // phrase → sujet
   const placer = (s, vues) => choix.get(s).some((i) => { if (vues.has(i)) return false; vues.add(i); if (prise.has(i) && !placer(prise.get(i), vues)) return false; prise.set(i, s); return true; });
   let n = 0;
