@@ -1,4 +1,4 @@
-/* dysizz-flow 2.30.11 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.31.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.30.11" : "dev";
+    var VERSION2 = true ? "2.31.0" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -94622,7 +94622,7 @@ ${String(texte || "").slice(0, max)}
           let err;
           for (let i = 0; i < essais; i++) {
             try {
-              const j = lireJson(await appeler(prompt, schema, nom));
+              const j = lireJson(await appeler(prompt, schema, nom, reglages.modele || null));
               if (!j) throw new Error("IA : r\xE9ponse illisible");
               return j;
             } catch (e) {
@@ -97887,7 +97887,7 @@ var require_schema = __commonJS({
         ["fictif", "Bool"],
         /* contenu de l'annonce (JSON : critères, descriptions, pièces), trié par lib/leads/bot.js avant d'aller au bot */
         ["details", "String"],
-        /* cartes du carrousel rédigées par l'IA de l'application (JSON : empreinte, fr, en), refaites quand l'annonce change */
+        /* sujet montré par chaque photo du bien, trié par l'IA (JSON : empreinte, sujets), refait quand les photos changent */
         ["cartes", "String"]
       ] },
       portails: { name: "ld_portails", desc: "Portails d\xE9clar\xE9s par le client (sans code)", fields: [
@@ -98643,6 +98643,99 @@ var require_catalogue = __commonJS({
   }
 });
 
+// src/lib/leads/cartes.js
+var require_cartes = __commonJS({
+  "src/lib/leads/cartes.js"(exports2, module2) {
+    "use strict";
+    var crypto = require("crypto");
+    var B = require_bot();
+    var SUJETS = {
+      jardin: { quoi: "jardin, parc, terrain ou prairie", fr: "jardin|terrain|parc\\b|parcelle|hectare|prairie|verger|bois[\xE9e]e?s?\\b(?<!bois)|arbor", en: "garden|grounds|\\bland\\b|\\bpark\\b|meadow|orchard|hectare|wooded" },
+      vue: { quoi: "paysage ou panorama vu depuis le bien", fr: "\\bvues?\\b|panorama", en: "\\bviews?\\b|panoram|overlook" },
+      terrasse: { quoi: "terrasse, balcon, cour ou patio", fr: "terrasse|balcon|\\bcour\\b|patio|loggia", en: "terrace|balcon|courtyard|patio|\\bdeck\\b" },
+      piscine: { quoi: "piscine", fr: "piscine", en: "\\bpool\\b" },
+      sejour: { quoi: "s\xE9jour, salon ou salle \xE0 manger", fr: "s[\xE9e]jour|salon|pi[\xE8e]ces? (?:de vie|[\xE0a] vivre|principale)|salle [\xE0a] manger", en: "living (?:room|area|space)|lounge|sitting room|dining room|reception room" },
+      cuisine: { quoi: "cuisine", fr: "cuisine|kitchenette", en: "kitchen" },
+      chambre: { quoi: "chambre", fr: "chambre|suite parentale|dortoir", en: "bedroom|master suite" },
+      bain: { quoi: "salle de bains ou salle d'eau", fr: "salles? (?:d['\u2019]\\s?eau|de bains?|de douche)|douche|baignoire", en: "bathroom|shower|bathtub" },
+      dependance: { quoi: "grange, garage, cave, atelier ou autre d\xE9pendance", fr: "grange|garage|d[\xE9e]pendance|\\bcaves?\\b|atelier|hangar|cellier|[\xE9e]table|pigeonnier|\\bchais?\\b", en: "\\bbarns?\\b|garage|outbuilding|\\bcellars?\\b|workshop|\\bsheds?\\b|stables?\\b|dovecote" },
+      local: { quoi: "local commercial, boutique ou bureau", fr: "\\blocal\\b|\\blocaux\\b|commercial|bureau|magasin|boutique|vitrine|entrep[\xF4o]t", en: "commercial|office|\\bshop\\b|warehouse|premises" }
+    };
+    var NIE = { fr: "(?:\\bhors|pas d['\u2019e]|sans|aucune?|cr[\xE9e]ation d|possibilit[\xE9e]s? d['\u2019e]|possible|pr[\xE9e]voir|cr[\xE9e]er)[^,;.]{0,25}", en: "(?:\\bno|without|possib\\w+|potential)[^,;.]{0,25}" };
+    var RE = Object.fromEntries(Object.entries(SUJETS).map(([k, s]) => [k, Object.fromEntries(["fr", "en"].map((l) => [l, { oui: new RegExp(s[l], "i"), non: new RegExp(NIE[l] + "(?:" + s[l] + ")", "i") }]))]));
+    var parleDe = (phrase, sujet, langue) => RE[sujet][langue].oui.test(phrase) && !RE[sujet][langue].non.test(phrase);
+    var AUTRES_MAX = 3;
+    var PHOTOS_MAX = 20;
+    var VERSION2 = 4;
+    var photosATrier = (bien) => (bien && bien.photos || []).filter((u) => /^https:\/\//.test(String(u))).slice(1, 1 + PHOTOS_MAX);
+    var empreinte = (bien) => crypto.createHash("sha1").update(JSON.stringify([VERSION2, photosATrier(bien)])).digest("hex");
+    var sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    var MAX = 160;
+    var extraits = (s) => {
+      if (s.length <= MAX) return [s];
+      const out = [];
+      let cours = "";
+      for (const m of s.split(/(?<=[,;:])\s+/)) {
+        if (cours && (cours + " " + m).length > MAX - 4) {
+          out.push(cours);
+          cours = m;
+        } else cours = cours ? cours + " " + m : m;
+      }
+      out.push(cours);
+      return out.map((x, i) => (i ? "\u2026 " : "") + x.replace(/[,;:]$/, "") + (i < out.length - 1 ? " \u2026" : "")).filter((x) => x.length <= MAX && x.length >= 20 && x.split("(").length === x.split(")").length);
+    };
+    var phrases = (bien, langue) => {
+      const an = B.annonce(bien && bien.annonce) || {}, titre = sansAccent((an.titre_annonce || {})[langue]).trim();
+      return String((an.description_annonce || {})[langue] || "").replace(/<[^>]+>/g, " ").split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«"-])/).map((s) => s.replace(/\s+/g, " ").replace(/^[-–•*\s]+/, "").replace(/[,;:\s]+$/, "")).filter((s) => s.length >= 15 && !/€|%|@|www\.|https?:|\d[\d .]{8,}\d/i.test(s) && sansAccent(s) !== titre && !/\b(honoraires?|frais|fees?|mandats?|agences?|agency|hamilton|selection|arieg ?'?immo|van den berg|toit 2 reve|groupe|contact\w*|telephone|phone|prix|price|notaires?|taxe|tax)\b/.test(sansAccent(s))).flatMap(extraits);
+    };
+    var photosDecrites = (bien, tri, langue) => {
+      const actuelles = new Set(photosATrier(bien)), parSujet = /* @__PURE__ */ new Map();
+      for (const x of tri && tri.sujets || []) if (x && SUJETS[x.sujet] && actuelles.has(x.image) && !parSujet.has(x.sujet)) parSujet.set(x.sujet, x.image);
+      const ph = phrases(bien, langue), noms = Object.keys(SUJETS), nb = ph.map((p) => noms.filter((n2) => parleDe(p, n2, langue)).length);
+      const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).sort((a, b) => nb[a] - nb[b] || a - b)]));
+      const prise = /* @__PURE__ */ new Map();
+      const placer = (s, vues) => choix.get(s).some((i) => {
+        if (vues.has(i)) return false;
+        vues.add(i);
+        if (prise.has(i) && !placer(prise.get(i), vues)) return false;
+        prise.set(i, s);
+        return true;
+      });
+      let n = 0;
+      for (const s of parSujet.keys()) {
+        if (n >= AUTRES_MAX) break;
+        if (placer(s, /* @__PURE__ */ new Set())) n++;
+      }
+      const texteDe = new Map([...prise].map(([i, s]) => [s, ph[i]]));
+      return [...parSujet].filter(([s]) => texteDe.has(s)).map(([s, image]) => ({ image, texte: texteDe.get(s) }));
+    };
+    var pourBot = (bien) => bien && bien.cartes && Array.isArray(bien.cartes.sujets) && bien.cartes.empreinte === empreinte(bien) ? { fr: photosDecrites(bien, bien.cartes, "fr"), en: photosDecrites(bien, bien.cartes, "en") } : null;
+    var SCHEMA = { type: "object", additionalProperties: false, required: ["photos"], properties: { photos: { type: "array", items: {
+      type: "object",
+      additionalProperties: false,
+      required: ["photo", "sujet", "certain"],
+      properties: { photo: { type: "integer" }, sujet: { type: "string", enum: [...Object.keys(SUJETS), "autre"] }, certain: { type: "boolean" } }
+    } } } };
+    var demandeTri = (photos) => [
+      { type: "text", text: `Tu ranges les photos d'une annonce immobili\xE8re. Pour chaque photo, de Photo 1 \xE0 Photo ${photos.length}, donne le sujet principal qu'elle montre, choisi dans cette liste :
+${Object.entries(SUJETS).map(([k, s]) => `- ${k} : ${s.quoi}`).join("\n")}
+- autre : fa\xE7ade, plan, couloir, escalier, d\xE9tail, pi\xE8ce vide non reconnaissable, ou tout ce qui n'est pas dans la liste.
+\xAB certain \xBB vaut true seulement si le sujet se reconna\xEEt sans h\xE9siter ; au moindre doute, false. Tu ne d\xE9cris rien et tu n'\xE9cris aucun texte.` },
+      ...photos.flatMap((u, i) => [{ type: "text", text: `Photo ${i + 1}` }, { type: "image", image: u }])
+    ];
+    var lireTri = (bien, sortie) => {
+      const photos = photosATrier(bien), vus = /* @__PURE__ */ new Map();
+      for (const x of sortie && Array.isArray(sortie.photos) && sortie.photos || []) {
+        const n = +(x && x.photo);
+        if (Number.isInteger(n) && n >= 1 && n <= photos.length && !vus.has(n)) vus.set(n, x.certain === true && SUJETS[x.sujet] ? x.sujet : "autre");
+      }
+      if (!vus.size) return null;
+      return { empreinte: empreinte(bien), le: (/* @__PURE__ */ new Date()).toISOString(), sujets: [...vus].sort((a, b) => a[0] - b[0]).filter(([, s]) => s !== "autre").map(([n, sujet]) => ({ image: photos[n - 1], sujet })) };
+    };
+    module2.exports = { SUJETS, SCHEMA, VERSION: VERSION2, empreinte, photosATrier, phrases, parleDe, photosDecrites, pourBot, demandeTri, lireTri };
+  }
+});
+
 // src/lib/leads/traduction.js
 var require_traduction = __commonJS({
   "src/lib/leads/traduction.js"(exports2, module2) {
@@ -98872,13 +98965,8 @@ var require_bot = __commonJS({
     var { destinataires } = require_routage();
     var CHAMPS_PUBLICS = ["type", "pieces", "chambres", "surface", "ville", "code_postal", "prix"];
     var cartesPourBot = (b) => {
-      const c = b && b.cartes, out = {};
-      for (const l of ["fr", "en"]) {
-        const x = c && c[l], titre = x && x.titre ? { titre: x.titre } : {};
-        if (x && Array.isArray(x.cartes) && x.cartes.length >= 2) out[l] = { ...titre, cartes: x.cartes.slice(0, 9).map((k) => ({ image: k.image, texte: k.texte })) };
-        else if (x && Array.isArray(x.lignes) && x.lignes.length >= 3) out[l] = { ...titre, lignes: x.lignes.slice(0, 9) };
-      }
-      return Object.keys(out).length ? { cartes: out } : {};
+      const d = require_cartes().pourBot(b);
+      return d ? { photos_decrites: d } : {};
     };
     var enVente = (b) => {
       if (!b || b.statut == null || b.statut === "") return { en_vente: null };
@@ -99084,7 +99172,7 @@ var require_bot = __commonJS({
         negociateur: personne ? { prenom: "", nom: personne.nom } : null,
         /* photos : seulement celles du dossier d'images choisi par le client (réglage « photos »), 10 au plus (un carrousel WhatsApp) */
         /* champs publics, contenu public de l'annonce (critères, descriptions, pièces), photos du dossier d'images choisi */
-        bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce, { taxeFonciere: true }), ...photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10) } : {}, ...cartesPourBot(bien), ...enVente(bien) },
+        bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce, { taxeFonciere: true }), ...photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10), ...cartesPourBot(bien) } : {}, ...enVente(bien) },
         /* numéro direct de la personne qui reprend : seulement si le client l'a accepté */
         liens_whatsapp: R.liens_directs === true && tel ? { negociateur: "https://wa.me/" + tel } : {},
         langue_ouverture: "fr",
@@ -99363,189 +99451,6 @@ ${aurait_recu ? `<p style="color:#b45309;font-size:12px">Essai : en service, ce 
       return out;
     };
     module2.exports = { enseigneDe, RENVOIS, CHAMPS_PUBLICS, cartesPourBot, enVente, bienPublic, annonce, dejaConnu, nettoyer, tel9, quiRecoit, contexte, plan, lignes, texteScores, mailEquipe, alerteNego, blocsFiche, majuscule, nomVille };
-  }
-});
-
-// src/lib/leads/cartes.js
-var require_cartes = __commonJS({
-  "src/lib/leads/cartes.js"(exports2, module2) {
-    "use strict";
-    var crypto = require("crypto");
-    var B = require_bot();
-    var { cle } = require_texte();
-    var SCHEMA = {
-      type: "object",
-      additionalProperties: false,
-      required: ["fr", "en"],
-      properties: Object.fromEntries(["fr", "en"].map((l) => [l, {
-        type: "object",
-        additionalProperties: false,
-        required: ["titre", "cartes"],
-        properties: { titre: { type: "string" }, cartes: { type: "array", items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["photo", "texte"],
-          properties: { photo: { type: "integer" }, texte: { type: "string" } }
-        } } }
-      }]))
-    };
-    var donneesPourCartes = (bien) => {
-      const pub = B.bienPublic(bien) || {}, an = B.annonce(bien && bien.annonce) || {};
-      return {
-        ...pub,
-        ...an.details ? { caracteristiques: an.details } : {},
-        ...an.titre_annonce ? { titre_annonce: an.titre_annonce } : {},
-        ...an.description_annonce ? { description: an.description_annonce } : {},
-        ...an.pieces_detail ? { pieces: an.pieces_detail } : {}
-      };
-    };
-    var VERSION2 = 3;
-    var empreinte = (bien) => crypto.createHash("sha1").update(JSON.stringify([VERSION2, donneesPourCartes(bien), bien && bien.photos || []])).digest("hex");
-    var photosACommenter = (photos) => (Array.isArray(photos) ? photos : []).filter((u) => /^https:\/\//.test(String(u))).slice(0, 10).slice(0, -1).slice(0, 9);
-    var consignesPhotos = (donnees, n) => `Tu \xE9cris le texte de chaque carte d'un carrousel WhatsApp qui pr\xE9sente un bien immobilier \xE0 un acheteur qui a d\xE9j\xE0 r\xE9pondu \xE0 son annonce.
-Agence : Selection Habitat - Agence Hamilton (maisons de caract\xE8re, une exp\xE9rience immobili\xE8re \xE0 hautes valeurs humaines).
-Chaque carte montre une photo du bien ; sous la photo, ton texte doit donner envie d'acheter en mettant en valeur ce que montre CETTE photo.
-L'acheteur ach\xE8te une vie (le calme, la place, la pierre, la vue, recevoir), pas une fiche technique.
-
-Pour chaque photo, de Photo 1 \xE0 Photo ${n}, \xE9cris un texte en fran\xE7ais ET en anglais :
-- regarde la photo et mets en valeur l'attribut qu'elle montre (fa\xE7ade, pi\xE8ce, cuisine, chambre, jardin, terrain, vue, piscine, d\xE9pendance, mat\xE9riaux\u2026),
-  reli\xE9 \xE0 un fait des DONN\xC9ES quand il y en a un (surface, nombre de chambres, terrain, chauffage, construction, vue\u2026) ;
-- 2 lignes, s\xE9par\xE9es par un saut de ligne : la 1re ligne met l'attribut en valeur, la 2e dit ce qu'il permet de vivre, comme une possibilit\xE9
-  (\xAB de quoi recevoir \xBB, \xAB pour les soir\xE9es d'hiver \xBB) ;
-- chaque ligne commence par UN \xE9moji qui illustre son propos (\u{1F3E1} \u{1F333} \u{1F33F} \u{1F3CA} \u{1F304} \u{1F9F1} \u{1F525} \u{1F6CB}\uFE0F \u{1F37D}\uFE0F \u{1F6CF}\uFE0F \u{1F6C1} \u2600\uFE0F \u{1F697} \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u{1F413} \u{1F4CD}\u2026), et seulement l\xE0 ;
-- 160 caract\xE8res au plus pour le texte entier, phrases courtes, sans point d'exclamation, vouvoiement implicite ;
-- ne dis que ce qui se voit sur la photo ou ce qui est \xE9crit dans les DONN\xC9ES ; si la photo est ambigu\xEB, mets en valeur un fait des DONN\xC9ES
-  qui s'y rapporte ; jamais un \xE9quipement ni une qualit\xE9 que tu ne vois pas et qui n'est pas dans les donn\xE9es ;
-- aucun nombre, surface, dur\xE9e, distance ou ann\xE9e qui ne soit pas \xE9crit dans les DONN\xC9ES, avec la m\xEAme unit\xE9 ;
-- aucun montant, pas m\xEAme le prix (il est donn\xE9 au-dessus du carrousel) ; aucune adresse, aucun nom, rien sur le vendeur, le mandat,
-  les honoraires, les frais, les travaux \xE0 pr\xE9voir ;
-- aucun superlatif inv\xE9rifiable (exceptionnel, unique, id\xE9al, rare, sublime, magnifique, parfait, superbe, incroyable ; exceptional, unique,
-  ideal, stunning, perfect, amazing, superb) ; jamais \xAB pas seulement\u2026 mais \xBB, jamais de liste de n\xE9gations ;
-- deux cartes ne mettent pas en valeur le m\xEAme attribut.
-Un titre court dans chaque langue (60 caract\xE8res au plus : le type de bien, son atout principal et la commune, sans prix).
-En anglais : un anglais naturel (pas de mot fran\xE7ais, sauf \xAB g\xEEte \xBB), m\xEAmes faits, m\xEAmes chiffres.
-
-R\xE9ponds en JSON : {"fr": {"titre": "\u2026", "cartes": [{"photo": 1, "texte": "\u2026\\n\u2026"}]}, "en": {"titre": "\u2026", "cartes": [{"photo": 1, "texte": "\u2026\\n\u2026"}]}}
-
-DONN\xC9ES : ${JSON.stringify(donnees)}`;
-    var nombre = (s) => {
-      let t = String(s || "").replace(/[\s  ]/g, "").replace(/[.,]$/, "");
-      if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
-      else if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
-      else t = t.replace(/,/g, "");
-      const n = parseFloat(t);
-      return isFinite(n) ? n : null;
-    };
-    var FAMILLES = [
-      [/^(km|kilom|kilomet|miles?$|m[eè]tres?$|meters?$)/i, "distance"],
-      [/^(minutes?|min$|heures?|hours?|h$)/i, "duree"],
-      [/^(m²|m2|ha$|hectares?|sq)/i, "surface"],
-      [/^%/, "pourcent"],
-      [/^(ans$|ann[ée]es?|years?)/i, "age"],
-      [/^(chambres?|bedrooms?)/i, "chambres"],
-      [/^(pi[eè]ces?|rooms?)/i, "pieces"]
-    ];
-    var unites = (t) => {
-      const out = [], re = /(\d[\d\s.,]*?)\s*(km|kilom[eè]tres?|kilometers?|miles?|m[eè]tres?\b|meters?\b|m²|m2\b|ha\b|hectares?|sq\.? ?m|minutes?|min\b|heures?\b|hours?\b|h\b|%|ans\b|ann[ée]es?|years?|chambres?|bedrooms?|pi[eè]ces?|rooms?)/gi;
-      let m;
-      while (m = re.exec(String(t || ""))) {
-        const v = nombre(m[1]);
-        if (v === null) continue;
-        const f = FAMILLES.find(([r]) => r.test(m[2]));
-        if (f) out.push(f[1] + ":" + v);
-      }
-      return out;
-    };
-    var permisDe = (donnees) => {
-      const texte = JSON.stringify(donnees);
-      const p = unites(texte);
-      if (donnees.surface) p.push("surface:" + nombre(donnees.surface));
-      if (donnees.chambres) p.push("chambres:" + donnees.chambres);
-      if (donnees.pieces) p.push("pieces:" + donnees.pieces);
-      const annees = texte.match(/\b(1[0-9]{3}|20[0-9]{2})\b/g) || [];
-      return { unites: new Set(p), annees: new Set(annees) };
-    };
-    var SUPERLATIFS = /\b(exceptionnel(le)?s?|unique|uniques|id[ée]al(e|es)?|rare|sublime|magnifique|parfait(e|es)?|superbe|incroyable|extraordinaire|splendide|exceptional|ideal|stunning|perfect|amazing|superb|magnificent|incredible|breathtaking)\b/i;
-    var RESERVES = /honorair|commission|frais (d['e]|de |du |des |inclus|compris|en sus)|mandat|propri[ée]taire|vendeur|cadastr|\bcl[ée]s?\b|adresse|travaux [àa] pr[ée]voir|\bseller\b|\bowner\b|\bfees?\b|\baddress\b|\bkeys?\b|agent fee/i;
-    var MOTS_FR = /\b(de|la|le|les|et|avec|chambres?|maison|bois|pierre|jardin|vue|campagne|pi[eè]ces?|terrain|chauffage|salle|charme)\b/i;
-    var verifierLigne = (ligne, donnees, langue = "fr", max = 120) => {
-      const l = String(ligne || "").trim();
-      if (!new RegExp("^\\p{Extended_Pictographic}", "u").test(l)) return "\xE9moji en t\xEAte manquant";
-      if (l.length > max) return "longueur";
-      if (/!/.test(l)) return "exclamation";
-      if (SUPERLATIFS.test(l)) return "superlatif";
-      if (/[\w.+-]+@[\w-]+\.[\w.]+|https?:\/\/|www\./i.test(l) || (l.match(/\+?\d[\d .-]{7,}\d/g) || []).some((m) => m.replace(/\D/g, "").length >= 9)) return "coordonn\xE9e";
-      if (RESERVES.test(l)) return "sujet r\xE9serv\xE9";
-      const prix = nombre(donnees && donnees.prix);
-      for (const m of l.matchAll(/(\d[\d\s.,]*)\s*(k€|€|euros?\b|eur\b)/gi)) {
-        const v = nombre(m[1]) * (m[2].toLowerCase() === "k\u20AC" ? 1e3 : 1);
-        if (!prix || Math.abs(v - prix) > 1) return "montant autre que le prix";
-      }
-      const P = permisDe(donnees || {});
-      for (const u of unites(l.replace(/(\d[\d\s.,]*)\s*(k€|€|euros?\b)/gi, ""))) if (!P.unites.has(u)) return "nombre absent des donn\xE9es : " + u;
-      for (const a of l.match(/\b(1[0-9]{3}|20[0-9]{2})\b/g) || []) if (!P.annees.has(a)) return "ann\xE9e absente des donn\xE9es : " + a;
-      if (langue === "en") {
-        let sans = l.replace(/g[iî]te/gi, "");
-        for (const nomPropre of [donnees && donnees.ville].filter(Boolean)) sans = sans.split(nomPropre).join(" ");
-        if (MOTS_FR.test(cle(sans))) return "mot fran\xE7ais dans une ligne anglaise";
-      }
-      return null;
-    };
-    var verifierTexte = (texte, donnees, langue = "fr") => {
-      const t = String(texte || "").trim();
-      if (t.split("\n").length > 3) return "trop de lignes";
-      if (t.length > 160) return "longueur";
-      if ((t.match(new RegExp("\\p{Extended_Pictographic}", "gu")) || []).length < 2) return "pas assez d'\xE9mojis";
-      for (const l of t.split("\n")) {
-        const r = l.trim() && verifierLigne(l, donnees, langue, 160);
-        if (r) return r;
-      }
-      return null;
-    };
-    var verifierTitre = (t) => {
-      const s = String(t || "").trim();
-      return s && s.length <= 80 && !SUPERLATIFS.test(s) && !RESERVES.test(s) && !/!|\d[\d\s.,]*\s*(€|euros?)/i.test(s) ? s : null;
-    };
-    var grouper = (n, sep) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
-    var mettreEnForme = (ligne, langue = "fr") => {
-      let l = String(ligne || "").trim();
-      l = l.replace(/(\d{4,})(\s*)(m²|m2|ha\b|€)/g, (_, n, esp, u) => u === "\u20AC" && langue === "en" ? "\u20AC" + grouper(n, ",") : grouper(n, langue === "en" ? "," : " ") + (esp || " ") + u);
-      if (langue === "fr") l = l.replace(/(\S):(\s)/g, "$1 :$2");
-      return l;
-    };
-    var lireJson = (x) => {
-      if (x && typeof x === "object") return x;
-      try {
-        const s = String(x || "");
-        return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1));
-      } catch (e) {
-        return null;
-      }
-    };
-    var travail = (bien) => {
-      const photos = photosACommenter(bien && bien.photos);
-      if (!bien || bien.id == null || photos.length < 2) return null;
-      return { bien_id: String(bien.id), empreinte: empreinte(bien), photos, consigne: consignesPhotos(donneesPourCartes(bien), photos.length) };
-    };
-    var recevoirCartes = (bien, sortieBrute) => {
-      const sortie = lireJson(sortieBrute), photos = photosACommenter(bien && bien.photos), donnees = donneesPourCartes(bien);
-      if (!sortie || photos.length < 2) return null;
-      const out = { empreinte: empreinte(bien), le: (/* @__PURE__ */ new Date()).toISOString(), refus: [] };
-      for (const langue of ["fr", "en"]) {
-        const s = sortie[langue] || {}, parPhoto = /* @__PURE__ */ new Map();
-        for (const c of Array.isArray(s.cartes) ? s.cartes : []) {
-          const n = Math.round(+(c && c.photo)), texte = String(c && c.texte || "").replace(/\r/g, "").trim();
-          if (!(n >= 1 && n <= photos.length) || parPhoto.has(n)) continue;
-          const r = verifierTexte(texte, donnees, langue);
-          if (r) out.refus.push({ langue, photo: n, texte: texte.slice(0, 170), raison: r });
-          else parPhoto.set(n, texte.split("\n").map((l) => mettreEnForme(l, langue)).join("\n"));
-        }
-        const cartes = [...parPhoto.keys()].sort((x, y) => x - y).map((n) => ({ image: photos[n - 1], texte: parPhoto.get(n) }));
-        if (cartes.length >= Math.min(3, photos.length)) out[langue] = { titre: verifierTitre(s.titre), cartes };
-      }
-      return out.fr || out.en ? out : null;
-    };
-    module2.exports = { SCHEMA, VERSION: VERSION2, donneesPourCartes, empreinte, consignesPhotos, photosACommenter, verifierLigne, verifierTexte, verifierTitre, mettreEnForme, travail, recevoirCartes };
   }
 });
 
@@ -100002,6 +99907,31 @@ ${MARQUES}</section>`);
   }
 });
 
+// package.json
+var require_package5 = __commonJS({
+  "package.json"(exports2, module2) {
+    module2.exports = {
+      name: "dysizz-flow",
+      version: "2.31.0",
+      description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
+      main: "index.js",
+      author: "Sidy Laye",
+      license: "MIT",
+      repository: "github:SidyLaye/saltcorn-dysizz-flow",
+      keywords: [
+        "saltcorn",
+        "saltcorn-plugin",
+        "workflow"
+      ],
+      files: [
+        "index.js",
+        "README.md",
+        "LICENSE"
+      ]
+    };
+  }
+});
+
 // src/lib/leads/relances.js
 var require_relances = __commonJS({
   "src/lib/leads/relances.js"(exports2, module2) {
@@ -100086,35 +100016,101 @@ var require_bot2 = __commonJS({
         return null;
       }
     };
-    var CONFIEES = globalThis[Symbol.for("dysizz-flow.leads.bot.cartes")] || (globalThis[Symbol.for("dysizz-flow.leads.bot.cartes")] = { biens: /* @__PURE__ */ new Map(), jour: "", n: 0 });
-    var travailCartes = (bien, R = {}) => {
-      if (!bien || bien.id == null || R.cartes_bot === false) return null;
-      const Cx = require_cartes(), k = String(bien.id), t = CONFIEES.biens.get(k), jour = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-      if (bien.cartes && bien.cartes.empreinte === Cx.empreinte(bien)) return null;
-      if (t && Date.now() - t < 5 * 6e4) return null;
-      if (CONFIEES.jour !== jour) {
-        CONFIEES.jour = jour;
-        CONFIEES.n = 0;
+    var EN_FOND = /* @__PURE__ */ new Set();
+    var enFond = (fn) => {
+      let db = null, schema = null;
+      try {
+        db = require("@saltcorn/data/db");
+        schema = db.getTenantSchema();
+      } catch (e) {
+        db = null;
       }
-      if (CONFIEES.n >= (+R.cartes_plafond_jour || 60)) return null;
-      const job = Cx.travail(bien);
-      if (job) {
-        CONFIEES.biens.set(k, Date.now());
-        CONFIEES.n++;
-      }
-      return job;
+      const p = new Promise((ok) => setImmediate(ok)).then(() => db && db.runWithTenant && schema ? db.runWithTenant(schema, fn) : fn()).catch(() => null).finally(() => EN_FOND.delete(p));
+      EN_FOND.add(p);
     };
-    var recevoirCartes = async (d, R) => {
-      if (!d || d.bien_id == null) return null;
-      const Cx = require_cartes(), { crm } = await charger();
-      const bien = await lireBien(crm, { bien_crm: String(d.bien_id) }, R);
-      if (!bien || Cx.empreinte(bien) !== d.empreinte) return null;
-      const c = Cx.recevoirCartes(bien, d.sortie);
-      CONFIEES.biens.delete(String(d.bien_id));
-      if (!c) return null;
-      const t = await S.tables(), r = (await t.biens.getRows({ crm_id: String(bien.id) }, { orderBy: "id", limit: 1 }))[0];
-      if (r) await t.biens.updateRow({ cartes: JSON.stringify(c) }, r.id);
-      return B.cartesPourBot({ cartes: c }).cartes || null;
+    var TRIS = globalThis[Symbol.for("dysizz-flow.leads.bot.tri-photos")] || (globalThis[Symbol.for("dysizz-flow.leads.bot.tri-photos")] = { biens: /* @__PURE__ */ new Map(), jour: "", n: 0 });
+    var trierPhotos = async (bien, R, RA) => {
+      const Cx = require_cartes(), photos = Cx.photosATrier(bien), k = `${S.prefixe()}:${bien.id}`, jour = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      if (R.cartes_bot === false || !RA.ia_actif || !photos.length || bien.cartes && bien.cartes.empreinte === Cx.empreinte(bien)) return;
+      if (Date.now() - (TRIS.biens.get(k) || 0) < 30 * 6e4) return;
+      if (TRIS.jour !== jour) {
+        TRIS.jour = jour;
+        TRIS.n = 0;
+        TRIS.biens.clear();
+      }
+      if (TRIS.n >= (+R.cartes_plafond_jour || 60)) return;
+      TRIS.biens.set(k, Date.now());
+      TRIS.n++;
+      const t = await S.tables();
+      try {
+        const ia = flowApi().iaDepuisCoffre(RA.ia_fournisseur || "saltcorn", RA.ia_modele || "", "LEADS_IA_CLE", RA.ia_url || void 0);
+        const tri = Cx.lireTri(bien, await ia.generer(Cx.demandeTri(photos), Cx.SCHEMA, "tri_photos"));
+        if (!tri) throw new Error("r\xE9ponse illisible");
+        const r = (await t.biens.getRows({ crm_id: String(bien.id) }, { orderBy: "id", limit: 1 }))[0];
+        if (r) await t.biens.updateRow({ cartes: JSON.stringify(tri) }, r.id);
+      } catch (e) {
+        await (await tableBot(t)).insertRow({ dossier: null, tel9: "", type: "photos_tri_echec", quand: /* @__PURE__ */ new Date(), texte: court(`${bien.id} : ${e.message}`, 500) }).catch(() => {
+        });
+      }
+    };
+    var fs = require("fs");
+    var path = require("path");
+    var os = require("os");
+    var sha = (x) => require("crypto").createHash("sha1").update(JSON.stringify(x)).digest("hex").slice(0, 24);
+    var dossierFiches = () => path.join(os.tmpdir(), "dysizz-fiches");
+    var cleFiche = (dossier, langue) => {
+      const b = dossier && (dossier.bien_crm || dossier.bien_ref);
+      if (!b) return null;
+      let tenant = "public";
+      try {
+        tenant = require("@saltcorn/data/db").getTenantSchema();
+      } catch (e) {
+      }
+      return sha([tenant, S.prefixe(), String(b), String(dossier.negociateur || ""), langue]);
+    };
+    var fichesDe = async (cle) => (await fs.promises.readdir(dossierFiches()).catch(() => [])).filter((f) => cle && f.startsWith(cle + "-") && f.endsWith(".pdf")).map((f) => path.join(dossierFiches(), f));
+    var oublierFiches = async (dossier, sauf = []) => {
+      for (const l of ["fr", "en"]) for (const f of await fichesDe(cleFiche(dossier, l))) if (!sauf.includes(f)) await fs.promises.unlink(f).catch(() => {
+      });
+    };
+    var fichePrete = async (dossier, langue) => {
+      const [f] = await fichesDe(cleFiche(dossier, langue));
+      return f ? fs.promises.readFile(f).catch(() => null) : null;
+    };
+    var donneesPdf = ({ bien, dossier, R, conf }) => {
+      const { personne } = B.quiRecoit(dossier.negociateur || bien && bien.negociateur_id, conf, bien, /* @__PURE__ */ new Date());
+      return {
+        urls: R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [],
+        agence: (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id)),
+        contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email }
+      };
+    };
+    var donneesModele = (bien, langue, pdf) => require_fiche_modele().donneesFiche(bien, { langue, photos: pdf.urls, agence: pdf.agence, contact: pdf.contact });
+    var imprimerFiche = async (d, R, images = /* @__PURE__ */ new Map()) => {
+      const k = JSON.stringify(d.photos);
+      if (!images.has(k)) images.set(k, await photosFiche(d.photos));
+      return imprimerHtml(require_fiche_modele().htmlFiche({ ...d, photos: [...images.get(k)] }), R.gotenberg);
+    };
+    var cheminFiche = (dossier, langue, d) => path.join(dossierFiches(), `${cleFiche(dossier, langue)}-${sha([require_package5().version, d])}.pdf`);
+    var garderFiche = async (f, buf) => {
+      await fs.promises.mkdir(dossierFiches(), { recursive: true, mode: 448 });
+      const brouillon = `${f}.${process.pid}`;
+      await fs.promises.writeFile(brouillon, buf, { mode: 384 });
+      await fs.promises.rename(brouillon, f);
+    };
+    var preparerFiches = async ({ bien, dossier, R, conf }) => {
+      const pdf = donneesPdf({ bien, dossier, R, conf }), images = /* @__PURE__ */ new Map(), dir = dossierFiches();
+      const aFaire = ["fr", "en"].map((langue) => ({ langue, d: donneesModele(bien, langue, pdf) })).filter((x) => x.d).map((x) => ({ ...x, f: cheminFiche(dossier, x.langue, x.d) }));
+      await oublierFiches(dossier, aFaire.map((x) => x.f));
+      for (const f of await fs.promises.readdir(dir).catch(() => [])) {
+        const st = await fs.promises.stat(path.join(dir, f)).catch(() => null);
+        if (st && Date.now() - st.mtimeMs > 7 * 864e5) await fs.promises.unlink(path.join(dir, f)).catch(() => {
+        });
+      }
+      for (const { langue, d, f } of aFaire) await require_verrou().sous(`fiche-prete:${cleFiche(dossier, langue)}`, async () => {
+        if (fs.existsSync(f)) return void await fs.promises.utimes(f, /* @__PURE__ */ new Date(), /* @__PURE__ */ new Date());
+        await garderFiche(f, await imprimerFiche(d, R, images));
+      }, { attente_ms: 6e4 });
     };
     var CONTACTS = globalThis[Symbol.for("dysizz-flow.leads.bot.contacts")] || (globalThis[Symbol.for("dysizz-flow.leads.bot.contacts")] = /* @__PURE__ */ new Map());
     var lireContact = async (crm, id) => {
@@ -100163,7 +100159,7 @@ var require_bot2 = __commonJS({
       const etat = await etatDe(tb, tel, dossier);
       const raz = reinitialise === void 0 ? {} : { reinitialise };
       if (!dossier) return { ...B.contexte({ dossier: null, etat }), ...raz };
-      const { conf, crm } = await charger();
+      const { conf, crm, reglages } = await charger();
       const [bien, leads, contact] = await Promise.all([
         lireBien(crm, dossier, R),
         dossier.id ? t.leads.getRows({ dossier_id: dossier.id }, { orderBy: "id", orderDesc: true, limit: 1 }) : [],
@@ -100171,8 +100167,14 @@ var require_bot2 = __commonJS({
       ]);
       const photos = R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [];
       const lead = leads[0] ? json(leads[0].dossier, {}) : dossier.essai && dossier.message ? { extraction: { message: dossier.message, nature: "lead" } } : null;
-      const job = travail ? travailCartes(bien, R) : null;
-      const res = { ...B.contexte({ dossier, lead, bien, photos, contact, conf, reglages: R, etat }), ...job ? { cartes_a_rediger: job } : {}, ...raz };
+      if (travail && !etat.optout && bien) {
+        if (B.enVente(bien).en_vente === false) enFond(() => oublierFiches(dossier));
+        else {
+          if (photos.length) enFond(() => trierPhotos(bien, R, reglages || {}));
+          if (R.fiches_avance !== false) enFond(() => preparerFiches({ bien, dossier, R, conf }));
+        }
+      }
+      const res = { ...B.contexte({ dossier, lead, bien, photos, contact, conf, reglages: R, etat }), ...raz };
       if (reinitialise) res.ouverture_reenvoyee = await renvoyerOuverture(tb, tel, res, R, corps.numero_bot).catch(() => false);
       return res;
     };
@@ -100192,11 +100194,6 @@ var require_bot2 = __commonJS({
       const derniereOuverture = ((await tb.getRows({ tel9, type: "ouverture" }, { orderBy: "id", orderDesc: true, limit: 1 }))[0] || { id: 0 }).id;
       const vendeur = (await tb.getRows({ tel9, type: "prioritaire_vendeur" }, { orderBy: "id", orderDesc: true, limit: 1 })).some((r) => r.id >= derniereOuverture);
       const p = B.plan(lot, R, { vendeur }), out = { ok: true, recus: lot.length };
-      const redigees = lot.find((e) => e.type === "cartes_redigees");
-      if (redigees) {
-        const c = await recevoirCartes(redigees.donnees, R).catch(() => null);
-        if (c) out.cartes = c;
-      }
       if (p.avis.some((a) => a.type === "message_apres_stop")) {
         const l = await tb.getRows({ tel9, type: "message_apres_stop" }, { orderBy: "id", orderDesc: true, limit: lot.length + 1 });
         const avant = l.slice(lot.filter((e) => e.type === "message_apres_stop").length)[0];
@@ -100383,28 +100380,36 @@ var require_bot2 = __commonJS({
         const W = R.whatsapp || {};
         const jeton = W.variable_jeton ? await require_garde().lireSecret(W.variable_jeton) : null;
         if (!W.phone_number_id || !jeton) return echec("WhatsApp non r\xE9gl\xE9");
-        const { crm, conf } = await charger();
-        const bien = await lireBien(crm, dossier, R), en = corps.langue === "en";
-        if (bien && B.enVente(bien).en_vente === false) return echec("plus en vente");
-        const urls = R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [];
-        const { personne } = B.quiRecoit(dossier.negociateur || bien && bien.negociateur_id, conf, bien, /* @__PURE__ */ new Date());
-        let buf = null;
-        try {
-          const F = require_fiche_modele(), agence = (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id));
-          const d = F.donneesFiche(bien, { langue: en ? "en" : "fr", photos: urls, agence, contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email } });
-          if (d) {
-            d.photos = await photosFiche(d.photos);
-            buf = await imprimerHtml(F.htmlFiche(d), R.gotenberg);
+        const en = corps.langue === "en", langue = en ? "en" : "fr";
+        const maintenant = async () => {
+          const { crm, conf } = await charger(), bien = await lireBien(crm, dossier, R);
+          if (bien && B.enVente(bien).en_vente === false) return { raison: "plus en vente" };
+          const pdf = donneesPdf({ bien, dossier, R, conf });
+          try {
+            const d = donneesModele(bien, langue, pdf);
+            if (d) {
+              const b = await imprimerFiche(d, R);
+              if (cleFiche(dossier, langue)) await garderFiche(cheminFiche(dossier, langue, d), b).catch(() => {
+              });
+              return { buf: b };
+            }
+          } catch (e) {
+            await tb.insertRow({ dossier: dossier.id || null, tel9: B.tel9(tel), type: "fiche_modele_echec", quand: /* @__PURE__ */ new Date(), texte: court(e.message, 500) }).catch(() => {
+            });
           }
-        } catch (e) {
-          await tb.insertRow({ dossier: dossier.id || null, tel9: B.tel9(tel), type: "fiche_modele_echec", quand: /* @__PURE__ */ new Date(), texte: court(e.message, 500) }).catch(() => {
-          });
-        }
+          const ph = await telechargerPhotos(pdf.urls);
+          const blocs = B.blocsFiche(bien, /* @__PURE__ */ new Date(), langue, pdf.urls.filter((u) => ph.has(u)), pdf.contact, R.standard || "05 65 70 10 49");
+          if (!blocs) return { raison: "bien illisible dans le CRM" };
+          return { buf: await require_pdf().ecrirePdf(blocs, { titre: en ? "Property sheet" : "Fiche du bien", pied: false, producteur: "", couleur: "#23395b" }, async (u) => ph.get(u)) };
+        };
+        let buf = await fichePrete(dossier, langue);
         if (!buf) {
-          const ph = await telechargerPhotos(urls);
-          const blocs = B.blocsFiche(bien, /* @__PURE__ */ new Date(), en ? "en" : "fr", urls.filter((u) => ph.has(u)), { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email }, R.standard || "05 65 70 10 49");
-          if (!blocs) return echec("bien illisible dans le CRM");
-          buf = await require_pdf().ecrirePdf(blocs, { titre: en ? "Property sheet" : "Fiche du bien", pied: false, producteur: "", couleur: "#23395b" }, async (u) => ph.get(u));
+          const f = await require_verrou().sous(`fiche-prete:${cleFiche(dossier, langue)}`, async () => {
+            const b = await fichePrete(dossier, langue);
+            return b ? { buf: b } : maintenant();
+          }, { attente_ms: 6e4 });
+          if (f.raison) return echec(f.raison);
+          buf = f.buf;
         }
         let identifiant;
         const numero = numeroEnvoi(W, corps.numero_bot), nomPdf = en ? "property-sheet.pdf" : "fiche-annonce.pdf";
@@ -100442,7 +100447,7 @@ var require_bot2 = __commonJS({
     var biens = async (corps, R) => {
       const t = await S.tables();
       const { dossier } = await trouver(t, corps, R);
-      const { conf, crm } = await charger();
+      const { conf, crm, reglages } = await charger();
       const c = flowApi().crmDepuisCoffre(crm.type, crm.reglages, crm.prefixe, "ombre");
       if (!c.biensCorrespondants) return { biens: [], raison: "recherche indisponible pour ce CRM" };
       const initial = dossier ? await lireBien(crm, dossier, R) : null;
@@ -100456,16 +100461,15 @@ var require_bot2 = __commonJS({
       } catch (e) {
         return { biens: [], raison: "CRM indisponible", criteres: q };
       }
-      const cat = require_catalogue();
-      (async () => {
+      const cat = require_catalogue(), gardees = /* @__PURE__ */ new Map();
+      enFond(async () => {
         await cat.enregistrerBiens(trouves);
         for (const b of trouves) {
           const r = (await t.biens.getRows({ crm_id: String(b.id) }, { orderBy: "id", limit: 1 }))[0];
           if (r) await t.biens.updateRow({ photos: JSON.stringify(b.photos || []), details: JSON.stringify(b.annonce || null), synchro_le: /* @__PURE__ */ new Date() }, r.id);
         }
-      })().catch(() => {
+        if (R.photos) for (const b of trouves.slice(0, 3)) await trierPhotos({ ...b, cartes: gardees.get(String(b.id)) }, R, reglages || {});
       });
-      const gardees = /* @__PURE__ */ new Map();
       for (const b of trouves) {
         const r = (await t.biens.getRows({ crm_id: String(b.id) }, { orderBy: "id", limit: 1 }))[0];
         if (r && r.cartes) gardees.set(String(b.id), json(r.cartes, null));
@@ -100475,7 +100479,7 @@ var require_bot2 = __commonJS({
         return {
           id: b.id,
           reference: b.reference || "",
-          bien_public: { ...B.bienPublic(b), ...B.annonce(b.annonce), photos_publiques: (b.photos || []).slice(0, 10), ...B.cartesPourBot({ cartes: gardees.get(String(b.id)) }) },
+          bien_public: { ...B.bienPublic(b), ...B.annonce(b.annonce), photos_publiques: (b.photos || []).slice(0, 10), ...B.cartesPourBot({ ...b, cartes: gardees.get(String(b.id)) }) },
           negociateur: p ? { nom: p.nom } : null
         };
       }) };
@@ -100690,7 +100694,9 @@ var require_bot2 = __commonJS({
       const R = json((await require_conf().reglages()).bot, {});
       return ACTIONS2[k](corps && typeof corps === "object" ? corps : {}, R && typeof R === "object" ? R : {});
     };
-    module2.exports = { repondre, contexte, evenement, fiche, telechargerPhotos, photosFiche, imprimerHtml, relancer, recapituler, envoyerModele };
+    module2.exports = { repondre, contexte, evenement, fiche, telechargerPhotos, photosFiche, imprimerHtml, relancer, recapituler, envoyerModele, enFondFini: async () => {
+      while (EN_FOND.size) await Promise.all([...EN_FOND]);
+    } };
   }
 });
 

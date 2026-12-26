@@ -189,7 +189,7 @@ const creer = (reglages = {}) => {
     generer: async (prompt, schema, nom = "redaction") => {
       let err;
       for (let i = 0; i < essais; i++) {
-        try { const j = lireJson(await appeler(prompt, schema, nom)); if (!j) throw new Error("IA : réponse illisible"); return j; }
+        try { const j = lireJson(await appeler(prompt, schema, nom, reglages.modele || null)); if (!j) throw new Error("IA : réponse illisible"); return j; }
         catch (e) { err = e; if (e.status && e.status < 500 && e.status !== 429) break; if (i < essais - 1) await attendre(1000 * 4 ** i); }
       }
       throw err;

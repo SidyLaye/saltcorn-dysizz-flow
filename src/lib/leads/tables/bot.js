@@ -64,34 +64,81 @@ const lireBien = async (crm, dossier, R = {}) => {
   } catch (e) { return null; }
 };
 
-/* Cartes du carrousel du bien (demande de Sidy du 16/10) : un texte par photo, rédigé par l'IA de Botpress — le bot s'en charge après
-   avoir répondu au lead, jamais pendant qu'il attend — puis contrôlé et gardé ici avec le bien (ld_biens.cartes, lib/leads/cartes.js).
-   Le contexte confie le travail au bot quand les textes manquent ou ne suivent plus l'annonce (empreinte) ; un seul bot à la fois par
-   bien (5 min) ; plafond du jour : bot.cartes_plafond_jour (60 par défaut) ; bot.cartes_bot = false coupe tout. */
-const CONFIEES = globalThis[Symbol.for("dysizz-flow.leads.bot.cartes")] || (globalThis[Symbol.for("dysizz-flow.leads.bot.cartes")] = { biens: new Map(), jour: "", n: 0 });
-const travailCartes = (bien, R = {}) => {
-  if (!bien || bien.id == null || R.cartes_bot === false) return null;
-  const Cx = require("../cartes"), k = String(bien.id), t = CONFIEES.biens.get(k), jour = new Date().toISOString().slice(0, 10);
-  if (bien.cartes && bien.cartes.empreinte === Cx.empreinte(bien)) return null;
-  if (t && Date.now() - t < 5 * 60e3) return null;
-  if (CONFIEES.jour !== jour) { CONFIEES.jour = jour; CONFIEES.n = 0; }
-  if (CONFIEES.n >= (+R.cartes_plafond_jour || 60)) return null;   // ponytail: compteur en mémoire, par processus
-  const job = Cx.travail(bien);
-  if (job) { CONFIEES.biens.set(k, Date.now()); CONFIEES.n++; }
-  return job;
+/* Travail en arrière-plan : la réponse au bot part d'abord. Contexte propre (même tenant, connexions communes), comme lib/arriere_plan.js */
+const EN_FOND = new Set();
+const enFond = (fn) => {
+  let db = null, schema = null;
+  try { db = require("@saltcorn/data/db"); schema = db.getTenantSchema(); } catch (e) { db = null; }
+  const p = new Promise((ok) => setImmediate(ok)).then(() => (db && db.runWithTenant && schema ? db.runWithTenant(schema, fn) : fn())).catch(() => null).finally(() => EN_FOND.delete(p));
+  EN_FOND.add(p);
 };
-/* les textes rédigés par le bot : contrôlés, gardés avec le bien si l'annonce n'a pas changé entre-temps, rendus au bot tout de suite */
-const recevoirCartes = async (d, R) => {
-  if (!d || d.bien_id == null) return null;
-  const Cx = require("../cartes"), { crm } = await charger();
-  const bien = await lireBien(crm, { bien_crm: String(d.bien_id) }, R);
-  if (!bien || Cx.empreinte(bien) !== d.empreinte) return null;
-  const c = Cx.recevoirCartes(bien, d.sortie);
-  CONFIEES.biens.delete(String(d.bien_id));
-  if (!c) return null;
-  const t = await S.tables(), r = (await t.biens.getRows({ crm_id: String(bien.id) }, { orderBy: "id", limit: 1 }))[0];
-  if (r) await t.biens.updateRow({ cartes: JSON.stringify(c) }, r.id);
-  return B.cartesPourBot({ cartes: c }).cartes || null;
+
+/* Photos décrites (Sidy, 26/12) : l'IA de l'application dit seulement quel sujet montre chaque photo ; le résultat est gardé avec le bien
+   (ld_biens.cartes) et refait quand les photos changent. Une fois par bien toutes les 30 min au plus ; plafond du jour :
+   bot.cartes_plafond_jour (60) ; bot.cartes_bot = false coupe tout. Hors du journal de lecture des mails : ni leur plafond ni leur alerte. */
+const TRIS = globalThis[Symbol.for("dysizz-flow.leads.bot.tri-photos")] || (globalThis[Symbol.for("dysizz-flow.leads.bot.tri-photos")] = { biens: new Map(), jour: "", n: 0 });
+const trierPhotos = async (bien, R, RA) => {
+  const Cx = require("../cartes"), photos = Cx.photosATrier(bien), k = `${S.prefixe()}:${bien.id}`, jour = new Date().toISOString().slice(0, 10);
+  if (R.cartes_bot === false || !RA.ia_actif || !photos.length || (bien.cartes && bien.cartes.empreinte === Cx.empreinte(bien))) return;
+  if (Date.now() - (TRIS.biens.get(k) || 0) < 30 * 60e3) return;
+  if (TRIS.jour !== jour) { TRIS.jour = jour; TRIS.n = 0; TRIS.biens.clear(); }
+  if (TRIS.n >= (+R.cartes_plafond_jour || 60)) return;   // ponytail: compteur en mémoire, par processus
+  TRIS.biens.set(k, Date.now()); TRIS.n++;
+  const t = await S.tables();
+  try {
+    const ia = flowApi().iaDepuisCoffre(RA.ia_fournisseur || "saltcorn", RA.ia_modele || "", "LEADS_IA_CLE", RA.ia_url || undefined);
+    const tri = Cx.lireTri(bien, await ia.generer(Cx.demandeTri(photos), Cx.SCHEMA, "tri_photos"));
+    if (!tri) throw new Error("réponse illisible");
+    const r = (await t.biens.getRows({ crm_id: String(bien.id) }, { orderBy: "id", limit: 1 }))[0];
+    if (r) await t.biens.updateRow({ cartes: JSON.stringify(tri) }, r.id);
+  } catch (e) { await (await tableBot(t)).insertRow({ dossier: null, tel9: "", type: "photos_tri_echec", quand: new Date(), texte: court(`${bien.id} : ${e.message}`, 500) }).catch(() => {}); }
+};
+
+/* Fiches PDF prêtes (Sidy, 26/12 : « créer les pdf au tout début de la conversation, que ça soit envoyé ou pas ») : fabriquées en
+   arrière-plan au premier contexte, en français puis en anglais, gardées dans le dossier temporaire du serveur (aucune donnée du lead).
+   Nom : clé (bien, négociateur, langue) + empreinte du contenu ; données changées dans le CRM = fiche refaite au contexte suivant.
+   bot.fiches_avance = false coupe la préparation. */
+const fs = require("fs"), path = require("path"), os = require("os");
+const sha = (x) => require("crypto").createHash("sha1").update(JSON.stringify(x)).digest("hex").slice(0, 24);
+const dossierFiches = () => path.join(os.tmpdir(), "dysizz-fiches");
+const cleFiche = (dossier, langue) => {
+  const b = dossier && (dossier.bien_crm || dossier.bien_ref); if (!b) return null;
+  let tenant = "public"; try { tenant = require("@saltcorn/data/db").getTenantSchema(); } catch (e) { /* hors Saltcorn */ }
+  return sha([tenant, S.prefixe(), String(b), String(dossier.negociateur || ""), langue]);
+};
+const fichesDe = async (cle) => (await fs.promises.readdir(dossierFiches()).catch(() => [])).filter((f) => cle && f.startsWith(cle + "-") && f.endsWith(".pdf")).map((f) => path.join(dossierFiches(), f));
+const oublierFiches = async (dossier, sauf = []) => { for (const l of ["fr", "en"]) for (const f of await fichesDe(cleFiche(dossier, l))) if (!sauf.includes(f)) await fs.promises.unlink(f).catch(() => {}); };
+const fichePrete = async (dossier, langue) => { const [f] = await fichesDe(cleFiche(dossier, langue)); return f ? fs.promises.readFile(f).catch(() => null) : null; };
+
+/* Sidy, 13/11 (feu vert le 17/11) : un seul modèle, aux deux marques, pour tous les biens ; l'agence du bien ne donne plus que le nom
+   d'agence de la carte du négociateur ; ni mandat, ni honoraires (17/11) ; coordonnées du conseiller remises à la demande de SH (01/12).
+   Page HTML imprimée par Gotenberg (Chromium). images : photos déjà réduites, partagées entre les deux langues. */
+const donneesPdf = ({ bien, dossier, R, conf }) => {
+  const { personne } = B.quiRecoit(dossier.negociateur || (bien && bien.negociateur_id), conf, bien, new Date());
+  return { urls: R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [], agence: (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id)),
+    contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email } };
+};
+const donneesModele = (bien, langue, pdf) => require("../fiche-modele").donneesFiche(bien, { langue, photos: pdf.urls, agence: pdf.agence, contact: pdf.contact });
+const imprimerFiche = async (d, R, images = new Map()) => {
+  const k = JSON.stringify(d.photos); if (!images.has(k)) images.set(k, await photosFiche(d.photos));
+  return imprimerHtml(require("../fiche-modele").htmlFiche({ ...d, photos: [...images.get(k)] }), R.gotenberg);
+};
+/* empreinte de ce qui sera imprimé, pas du bien brut : lu dans le CRM ou dans l'application, le même contenu donne la même fiche */
+const cheminFiche = (dossier, langue, d) => path.join(dossierFiches(), `${cleFiche(dossier, langue)}-${sha([require("../../../../package.json").version, d])}.pdf`);
+const garderFiche = async (f, buf) => {
+  await fs.promises.mkdir(dossierFiches(), { recursive: true, mode: 0o700 });
+  const brouillon = `${f}.${process.pid}`; await fs.promises.writeFile(brouillon, buf, { mode: 0o600 }); await fs.promises.rename(brouillon, f);
+};
+const preparerFiches = async ({ bien, dossier, R, conf }) => {
+  const pdf = donneesPdf({ bien, dossier, R, conf }), images = new Map(), dir = dossierFiches();
+  const aFaire = ["fr", "en"].map((langue) => ({ langue, d: donneesModele(bien, langue, pdf) })).filter((x) => x.d)
+    .map((x) => ({ ...x, f: cheminFiche(dossier, x.langue, x.d) }));
+  await oublierFiches(dossier, aFaire.map((x) => x.f));   // contenu changé : l'ancienne fiche ne part plus
+  for (const f of await fs.promises.readdir(dir).catch(() => [])) { const st = await fs.promises.stat(path.join(dir, f)).catch(() => null); if (st && Date.now() - st.mtimeMs > 7 * 86400e3) await fs.promises.unlink(path.join(dir, f)).catch(() => {}); }
+  for (const { langue, d, f } of aFaire) await require("../../verrou").sous(`fiche-prete:${cleFiche(dossier, langue)}`, async () => {
+    if (fs.existsSync(f)) return void (await fs.promises.utimes(f, new Date(), new Date()));
+    await garderFiche(f, await imprimerFiche(d, R, images));
+  }, { attente_ms: 60000 });
 };
 
 /* Le contact du lead dans le CRM (prénom, projets de ses recherches), pour revalider sans redemander. Une lecture au plus
@@ -124,7 +171,7 @@ const etatDe = async (tb, tel, dossier) => {
   return { optout: rows.some((r) => r.type === "optout"), fiche: ficheLangues.length > 0, ficheLangues, ouverture: miens.some((r) => r.type === "ouverture"), statut };
 };
 
-const contexte = async (corps, R, { travail = true } = {}) => {   // travail : confier la rédaction des cartes au bot (pas pour les relances)
+const contexte = async (corps, R, { travail = true } = {}) => {   // travail : préparer photos et fiches en arrière-plan (pas pour les relances)
   const t = await S.tables(), tb = await tableBot(t);
   let { tel, dossier } = await trouver(t, corps, R);
   /* essais (Sidy, 19/10) : « /reset » depuis un numéro d'essai efface ses traces (STOP, fiche envoyée, sorties, relances, messages) pour
@@ -149,13 +196,20 @@ const contexte = async (corps, R, { travail = true } = {}) => {   // travail : c
   const etat = await etatDe(tb, tel, dossier);
   const raz = reinitialise === undefined ? {} : { reinitialise };
   if (!dossier) return { ...B.contexte({ dossier: null, etat }), ...raz };
-  const { conf, crm } = await charger();
+  const { conf, crm, reglages } = await charger();
   const [bien, leads, contact] = await Promise.all([lireBien(crm, dossier, R), dossier.id ? t.leads.getRows({ dossier_id: dossier.id }, { orderBy: "id", orderDesc: true, limit: 1 }) : [],
     dossier.essai ? (dossier.projet ? { prenom: null, projets: [dossier.projet] } : null) : lireContact(crm, dossier.contact_crm)]);
   const photos = R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [];
   const lead = leads[0] ? json(leads[0].dossier, {}) : dossier.essai && dossier.message ? { extraction: { message: dossier.message, nature: "lead" } } : null;
-  const job = travail ? travailCartes(bien, R) : null;
-  const res = { ...B.contexte({ dossier, lead, bien, photos, contact, conf, reglages: R, etat }), ...(job ? { cartes_a_rediger: job } : {}), ...raz };
+  /* début de conversation : photos triées et fiches PDF préparées pendant que le lead lit, jamais pendant qu'il attend */
+  if (travail && !etat.optout && bien) {
+    if (B.enVente(bien).en_vente === false) enFond(() => oublierFiches(dossier));   // bien vendu ou retiré : la fiche prête est effacée
+    else {
+      if (photos.length) enFond(() => trierPhotos(bien, R, reglages || {}));
+      if (R.fiches_avance !== false) enFond(() => preparerFiches({ bien, dossier, R, conf }));
+    }
+  }
+  const res = { ...B.contexte({ dossier, lead, bien, photos, contact, conf, reglages: R, etat }), ...raz };
   /* « /reset » d'un numéro d'essai (Sidy, 19/10) : le vrai message d'accueil repart (photo, prénom, bien, 3 boutons), enregistré comme
      l'ouverture N0 d'une campagne, pour que l'essai commence comme pour un vrai lead et que les relances puissent suivre */
   if (reinitialise) res.ouverture_reenvoyee = await renvoyerOuverture(tb, tel, res, R, corps.numero_bot).catch(() => false);
@@ -181,8 +235,6 @@ const evenement = async (corps, R) => {
   const derniereOuverture = ((await tb.getRows({ tel9, type: "ouverture" }, { orderBy: "id", orderDesc: true, limit: 1 }))[0] || { id: 0 }).id;
   const vendeur = (await tb.getRows({ tel9, type: "prioritaire_vendeur" }, { orderBy: "id", orderDesc: true, limit: 1 })).some((r) => r.id >= derniereOuverture);
   const p = B.plan(lot, R, { vendeur }), out = { ok: true, recus: lot.length };
-  const redigees = lot.find((e) => e.type === "cartes_redigees");
-  if (redigees) { const c = await recevoirCartes(redigees.donnees, R).catch(() => null); if (c) out.cartes = c; }
   /* un désinscrit qui écrit plusieurs messages : une seule alerte par 24 h (la ligne de ce tour est déjà rangée) */
   if (p.avis.some((a) => a.type === "message_apres_stop")) {
     const l = await tb.getRows({ tel9, type: "message_apres_stop" }, { orderBy: "id", orderDesc: true, limit: lot.length + 1 });
@@ -368,27 +420,27 @@ const fiche = async (corps, R) => {
     const W = R.whatsapp || {};
     const jeton = W.variable_jeton ? await require("../../../garde").lireSecret(W.variable_jeton) : null;
     if (!W.phone_number_id || !jeton) return echec("WhatsApp non réglé");
-    const { crm, conf } = await charger();
-    const bien = await lireBien(crm, dossier, R), en = corps.langue === "en";
-    if (bien && B.enVente(bien).en_vente === false) return echec("plus en vente");   // jamais la fiche d'un bien vendu ou retiré
-    const urls = R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [];
-    const { personne } = B.quiRecoit(dossier.negociateur || (bien && bien.negociateur_id), conf, bien, new Date());
-    /* Sidy, 13/11 (feu vert le 17/11) : un seul modèle, aux deux marques, pour tous les biens ; l'agence du bien ne donne plus que le nom
-       d'agence de la carte du négociateur ; ni mandat, ni honoraires (17/11) ; coordonnées du conseiller remises à la demande de SH (01/12). Page HTML imprimée par
-       Gotenberg (Chromium). Gotenberg absent ou en erreur : la fiche précédente, pour ne jamais priver le lead de sa fiche */
-    let buf = null;
-    try {
-      const F = require("../fiche-modele"), agence = (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id));
-      /* coordonnées du conseiller (nom, téléphone, e-mail) : demande de SH du 01/12, transmise par Sidy le 02/12 (remplace le « nom seul » du 17/11) */
-      const d = F.donneesFiche(bien, { langue: en ? "en" : "fr", photos: urls, agence, contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email } });
-      if (d) { d.photos = await photosFiche(d.photos); buf = await imprimerHtml(F.htmlFiche(d), R.gotenberg); }
-    } catch (e) { await tb.insertRow({ dossier: dossier.id || null, tel9: B.tel9(tel), type: "fiche_modele_echec", quand: new Date(), texte: court(e.message, 500) }).catch(() => {}); }
-    if (!buf) {
+    const en = corps.langue === "en", langue = en ? "en" : "fr";
+    /* fiche prête depuis le début de la conversation : elle part telle quelle, sans relire le CRM (Sidy, 26/12 : « pas de vérification car ça
+       ajoute de la latence »). En cours de préparation : on l'attend. Absente (serveur redémarré, préparation en échec) : fabriquée maintenant */
+    const maintenant = async () => {
+      const { crm, conf } = await charger(), bien = await lireBien(crm, dossier, R);
+      if (bien && B.enVente(bien).en_vente === false) return { raison: "plus en vente" };   // jamais la fiche d'un bien vendu ou retiré
+      const pdf = donneesPdf({ bien, dossier, R, conf });
+      /* Gotenberg absent ou en erreur : la fiche précédente, pour ne jamais priver le lead de sa fiche */
+      try { const d = donneesModele(bien, langue, pdf); if (d) { const b = await imprimerFiche(d, R); if (cleFiche(dossier, langue)) await garderFiche(cheminFiche(dossier, langue, d), b).catch(() => {}); return { buf: b }; } }
+      catch (e) { await tb.insertRow({ dossier: dossier.id || null, tel9: B.tel9(tel), type: "fiche_modele_echec", quand: new Date(), texte: court(e.message, 500) }).catch(() => {}); }
       /* photos autorisées (dossier public du réglage « photos ») téléchargées d'abord : une photo qui échoue n'apparaît pas */
-      const ph = await telechargerPhotos(urls);
-      const blocs = B.blocsFiche(bien, new Date(), en ? "en" : "fr", urls.filter((u) => ph.has(u)), { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email }, R.standard || "05 65 70 10 49");
-      if (!blocs) return echec("bien illisible dans le CRM");
-      buf = await require("../../pdf").ecrirePdf(blocs, { titre: en ? "Property sheet" : "Fiche du bien", pied: false, producteur: "", couleur: "#23395b" }, async (u) => ph.get(u));
+      const ph = await telechargerPhotos(pdf.urls);
+      const blocs = B.blocsFiche(bien, new Date(), langue, pdf.urls.filter((u) => ph.has(u)), pdf.contact, R.standard || "05 65 70 10 49");
+      if (!blocs) return { raison: "bien illisible dans le CRM" };
+      return { buf: await require("../../pdf").ecrirePdf(blocs, { titre: en ? "Property sheet" : "Fiche du bien", pied: false, producteur: "", couleur: "#23395b" }, async (u) => ph.get(u)) };
+    };
+    let buf = await fichePrete(dossier, langue);
+    if (!buf) {
+      const f = await require("../../verrou").sous(`fiche-prete:${cleFiche(dossier, langue)}`, async () => { const b = await fichePrete(dossier, langue); return b ? { buf: b } : maintenant(); }, { attente_ms: 60000 });
+      if (f.raison) return echec(f.raison);
+      buf = f.buf;
     }
     let identifiant;
     const numero = numeroEnvoi(W, corps.numero_bot), nomPdf = en ? "property-sheet.pdf" : "fiche-annonce.pdf";
@@ -414,7 +466,7 @@ const fiche = async (corps, R) => {
 const biens = async (corps, R) => {
   const t = await S.tables();
   const { dossier } = await trouver(t, corps, R);
-  const { conf, crm } = await charger();
+  const { conf, crm, reglages } = await charger();
   const c = flowApi().crmDepuisCoffre(crm.type, crm.reglages, crm.prefixe, "ombre");
   if (!c.biensCorrespondants) return { biens: [], raison: "recherche indisponible pour ce CRM" };
   const initial = dossier ? await lireBien(crm, dossier, R) : null;
@@ -426,20 +478,20 @@ const biens = async (corps, R) => {
   try { trouves = await c.biensCorrespondants(q, { max: Math.min(10, +corps.max || 10), dossier: String(R.photos || ""), exclure }); }
   catch (e) { return { biens: [], raison: "CRM indisponible", criteres: q }; }
   /* copies (photos et annonce) pour la fiche et la visite qui suivront : en arrière-plan, la réponse au bot n'attend pas */
-  const cat = require("./catalogue");
-  (async () => {
+  const cat = require("./catalogue"), gardees = new Map();
+  enFond(async () => {
     await cat.enregistrerBiens(trouves);
     for (const b of trouves) {
       const r = (await t.biens.getRows({ crm_id: String(b.id) }, { orderBy: "id", limit: 1 }))[0];
       if (r) await t.biens.updateRow({ photos: JSON.stringify(b.photos || []), details: JSON.stringify(b.annonce || null), synchro_le: new Date() }, r.id);
     }
-  })().catch(() => {});
-  /* cartes déjà rédigées pour ces biens (ld_biens) ; les manquantes sont préparées en arrière-plan pour la prochaine fois */
-  const gardees = new Map();
+    if (R.photos) for (const b of trouves.slice(0, 3)) await trierPhotos({ ...b, cartes: gardees.get(String(b.id)) }, R, reglages || {});
+  });
+  /* photos déjà triées pour ces biens (ld_biens) ; les autres montrent leur photo principale et sont triées en arrière-plan pour la prochaine fois */
   for (const b of trouves) { const r = (await t.biens.getRows({ crm_id: String(b.id) }, { orderBy: "id", limit: 1 }))[0]; if (r && r.cartes) gardees.set(String(b.id), json(r.cartes, null)); }
   return { criteres: q, biens: trouves.map((b) => {
     const p = B.quiRecoit(b.negociateur_id, conf, b).personne;
-    return { id: b.id, reference: b.reference || "", bien_public: { ...B.bienPublic(b), ...B.annonce(b.annonce), photos_publiques: (b.photos || []).slice(0, 10), ...B.cartesPourBot({ cartes: gardees.get(String(b.id)) }) },
+    return { id: b.id, reference: b.reference || "", bien_public: { ...B.bienPublic(b), ...B.annonce(b.annonce), photos_publiques: (b.photos || []).slice(0, 10), ...B.cartesPourBot({ ...b, cartes: gardees.get(String(b.id)) }) },
       negociateur: p ? { nom: p.nom } : null };
   }) };
 };
@@ -590,4 +642,4 @@ const repondre = async (action, corps) => {
   return ACTIONS[k](corps && typeof corps === "object" ? corps : {}, R && typeof R === "object" ? R : {});
 };
 
-module.exports = { repondre, contexte, evenement, fiche, telechargerPhotos, photosFiche, imprimerHtml, relancer, recapituler, envoyerModele };
+module.exports = { repondre, contexte, evenement, fiche, telechargerPhotos, photosFiche, imprimerHtml, relancer, recapituler, envoyerModele, enFondFini: async () => { while (EN_FOND.size) await Promise.all([...EN_FOND]); } };

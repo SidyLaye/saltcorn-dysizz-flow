@@ -1,168 +1,92 @@
 "use strict";
-/* Cartes du carrousel du bien : un texte par carte (demande de Sidy du 16/10), rédigé par l'IA de Botpress (le bot, après avoir répondu
-   au lead : jamais pendant qu'il attend) à partir de la consigne et des photos préparées ici (travail). L'IA voit chaque photo et met en
-   valeur ce qu'elle montre, en 2 lignes avec émojis, à partir des faits de l'annonce. L'application contrôle chaque texte (recevoirCartes) :
-   un texte fautif est retiré ; une langue avec moins de 3 textes valides n'est pas rendue (le bot reprend ses lignes de secours).
-   Les données envoyées à l'IA sont celles que le bot a le droit de dire (bienPublic + annonce() : rien de la slide 07, aucun montant
-   autre que le prix, aucune distance sans unité). */
+/* Photos décrites du bien (Dominique, 20/12 ; Sidy, 26/12 : « pas d'interprétation de l'IA […] prendre les photos qui auront tout le temps
+   un descriptif », puis « prévoir tous ces cas de figure dans l'ordre décroissant » : 4 photos, sinon 3, 2, 1).
+   L'IA ne fait que TRIER les photos : elle dit quel sujet chacune montre (cuisine, chambre, jardin…). Elle n'écrit rien. Le texte sous une
+   photo est une phrase de la description Immofacile, mot pour mot, qui parle de ce sujet. Une photo dont le sujet n'est pas sûr, ou n'est
+   pas décrit, n'est pas montrée. La photo principale (la première) porte les données du bien : elle est ajoutée par le bot.
+   Avant (16/10 au 26/12) : textes rédigés par l'IA, puis phrases posées sous les photos dans l'ordre, sans lien avec ce qu'elles montrent. */
 const crypto = require("crypto");
 const B = require("./bot");
-const { cle } = require("./texte");
 
-const SCHEMA = {
-  type: "object", additionalProperties: false, required: ["fr", "en"],
-  properties: Object.fromEntries(["fr", "en"].map((l) => [l, { type: "object", additionalProperties: false, required: ["titre", "cartes"],
-    properties: { titre: { type: "string" }, cartes: { type: "array", items: { type: "object", additionalProperties: false, required: ["photo", "texte"],
-      properties: { photo: { type: "integer" }, texte: { type: "string" } } } } } }])),
+/* sujet montré par une photo → mots de la description qui en parlent, en français et en anglais */
+const SUJETS = {
+  jardin: { quoi: "jardin, parc, terrain ou prairie", fr: "jardin|terrain|parc\\b|parcelle|hectare|prairie|verger|bois[ée]e?s?\\b(?<!bois)|arbor", en: "garden|grounds|\\bland\\b|\\bpark\\b|meadow|orchard|hectare|wooded" },
+  vue: { quoi: "paysage ou panorama vu depuis le bien", fr: "\\bvues?\\b|panorama", en: "\\bviews?\\b|panoram|overlook" },
+  terrasse: { quoi: "terrasse, balcon, cour ou patio", fr: "terrasse|balcon|\\bcour\\b|patio|loggia", en: "terrace|balcon|courtyard|patio|\\bdeck\\b" },
+  piscine: { quoi: "piscine", fr: "piscine", en: "\\bpool\\b" },
+  sejour: { quoi: "séjour, salon ou salle à manger", fr: "s[ée]jour|salon|pi[èe]ces? (?:de vie|[àa] vivre|principale)|salle [àa] manger", en: "living (?:room|area|space)|lounge|sitting room|dining room|reception room" },
+  cuisine: { quoi: "cuisine", fr: "cuisine|kitchenette", en: "kitchen" },
+  chambre: { quoi: "chambre", fr: "chambre|suite parentale|dortoir", en: "bedroom|master suite" },
+  bain: { quoi: "salle de bains ou salle d'eau", fr: "salles? (?:d['’]\\s?eau|de bains?|de douche)|douche|baignoire", en: "bathroom|shower|bathtub" },
+  dependance: { quoi: "grange, garage, cave, atelier ou autre dépendance", fr: "grange|garage|d[ée]pendance|\\bcaves?\\b|atelier|hangar|cellier|[ée]table|pigeonnier|\\bchais?\\b", en: "\\bbarns?\\b|garage|outbuilding|\\bcellars?\\b|workshop|\\bsheds?\\b|stables?\\b|dovecote" },
+  local: { quoi: "local commercial, boutique ou bureau", fr: "\\blocal\\b|\\blocaux\\b|commercial|bureau|magasin|boutique|vitrine|entrep[ôo]t", en: "commercial|office|\\bshop\\b|warehouse|premises" },
+};
+const NIE = { fr: "(?:\\bhors|pas d['’e]|sans|aucune?|cr[ée]ation d|possibilit[ée]s? d['’e]|possible|pr[ée]voir|cr[ée]er)[^,;.]{0,25}", en: "(?:\\bno|without|possib\\w+|potential)[^,;.]{0,25}" };
+const RE = Object.fromEntries(Object.entries(SUJETS).map(([k, s]) => [k, Object.fromEntries(["fr", "en"].map((l) => [l, { oui: new RegExp(s[l], "i"), non: new RegExp(NIE[l] + "(?:" + s[l] + ")", "i") }]))]));
+const parleDe = (phrase, sujet, langue) => RE[sujet][langue].oui.test(phrase) && !RE[sujet][langue].non.test(phrase);
+
+const AUTRES_MAX = 3;      // avec la photo principale : 4 photos au plus
+const PHOTOS_MAX = 20;     // photos regardées par bien
+const VERSION = 4;         // à augmenter quand le tri change : les biens déjà triés le sont de nouveau
+const photosATrier = (bien) => ((bien && bien.photos) || []).filter((u) => /^https:\/\//.test(String(u))).slice(1, 1 + PHOTOS_MAX);
+/* le tri ne dépend que des photos ; les phrases, elles, sont toujours reprises dans la description du moment */
+const empreinte = (bien) => crypto.createHash("sha1").update(JSON.stringify([VERSION, photosATrier(bien)])).digest("hex");
+
+const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const MAX = 160;           // limite de WhatsApp sous une photo
+/* une phrase trop longue est coupée à une virgule, un point-virgule ou un deux-points : l'extrait garde les mots exacts, « … » marque la coupure */
+const extraits = (s) => {
+  if (s.length <= MAX) return [s];
+  const out = []; let cours = "";
+  for (const m of s.split(/(?<=[,;:])\s+/)) { if (cours && (cours + " " + m).length > MAX - 4) { out.push(cours); cours = m; } else cours = cours ? cours + " " + m : m; }
+  out.push(cours);
+  return out.map((x, i) => (i ? "… " : "") + x.replace(/[,;:]$/, "") + (i < out.length - 1 ? " …" : "")).filter((x) => x.length <= MAX && x.length >= 20 && x.split("(").length === x.split(")").length);
+};
+/* phrases de la description, telles quelles ; jamais une phrase qui parle de prix, d'honoraires, de l'agence ou d'un contact (slide 07),
+   ni le titre redit */
+const phrases = (bien, langue) => {
+  const an = B.annonce(bien && bien.annonce) || {}, titre = sansAccent((an.titre_annonce || {})[langue]).trim();
+  return String((an.description_annonce || {})[langue] || "").replace(/<[^>]+>/g, " ").split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«"-])/).map((s) => s.replace(/\s+/g, " ").replace(/^[-–•*\s]+/, "").replace(/[,;:\s]+$/, ""))
+    .filter((s) => s.length >= 15 && !/€|%|@|www\.|https?:|\d[\d .]{8,}\d/i.test(s) && sansAccent(s) !== titre
+      && !/\b(honoraires?|frais|fees?|mandats?|agences?|agency|hamilton|selection|arieg ?'?immo|van den berg|toit 2 reve|groupe|contact\w*|telephone|phone|prix|price|notaires?|taxe|tax)\b/.test(sansAccent(s)))
+    .flatMap(extraits);
 };
 
-const donneesPourCartes = (bien) => {
-  const pub = B.bienPublic(bien) || {}, an = B.annonce(bien && bien.annonce) || {};
-  return { ...pub, ...(an.details ? { caracteristiques: an.details } : {}), ...(an.titre_annonce ? { titre_annonce: an.titre_annonce } : {}),
-    ...(an.description_annonce ? { description: an.description_annonce } : {}), ...(an.pieces_detail ? { pieces: an.pieces_detail } : {}) };
+/* tri = { sujets: [{ image, sujet }] } dans l'ordre des photos → [{ image, texte }], 3 au plus : un sujet et une phrase différents par photo.
+   La phrase la plus propre au sujet passe d'abord ; une phrase déjà prise est cédée si l'autre photo en a une autre (couplage simple). */
+const photosDecrites = (bien, tri, langue) => {
+  const actuelles = new Set(photosATrier(bien)), parSujet = new Map();
+  for (const x of (tri && tri.sujets) || []) if (x && SUJETS[x.sujet] && actuelles.has(x.image) && !parSujet.has(x.sujet)) parSujet.set(x.sujet, x.image);
+  const ph = phrases(bien, langue), noms = Object.keys(SUJETS), nb = ph.map((p) => noms.filter((n) => parleDe(p, n, langue)).length);
+  const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).sort((a, b) => nb[a] - nb[b] || a - b)]));
+  const prise = new Map();   // phrase → sujet
+  const placer = (s, vues) => choix.get(s).some((i) => { if (vues.has(i)) return false; vues.add(i); if (prise.has(i) && !placer(prise.get(i), vues)) return false; prise.set(i, s); return true; });
+  let n = 0;
+  for (const s of parSujet.keys()) { if (n >= AUTRES_MAX) break; if (placer(s, new Set())) n++; }
+  const texteDe = new Map([...prise].map(([i, s]) => [s, ph[i]]));
+  return [...parSujet].filter(([s]) => texteDe.has(s)).map(([s, image]) => ({ image, texte: texteDe.get(s) }));
 };
+/* ce que le bot reçoit ; null : photos pas encore triées pour ce bien (le bot montre la photo principale seule) */
+const pourBot = (bien) => (bien && bien.cartes && Array.isArray(bien.cartes.sujets) && bien.cartes.empreinte === empreinte(bien)
+  ? { fr: photosDecrites(bien, bien.cartes, "fr"), en: photosDecrites(bien, bien.cartes, "en") } : null);
 
-/* VERSION : à augmenter quand les consignes ou les contrôles changent, pour que les cartes déjà rédigées soient refaites */
-const VERSION = 3;
-const empreinte = (bien) => crypto.createHash("sha1").update(JSON.stringify([VERSION, donneesPourCartes(bien), (bien && bien.photos) || []])).digest("hex");
-
-/* photos rédigées : 9 au plus, la dernière photo est gardée pour la carte du référent (ajoutée par le bot) */
-const photosACommenter = (photos) => (Array.isArray(photos) ? photos : []).filter((u) => /^https:\/\//.test(String(u))).slice(0, 10).slice(0, -1).slice(0, 9);
-
-/* La consigne et les photos, dans un seul message : « Photo 1 », image, « Photo 2 », image… */
-const consignesPhotos = (donnees, n) => `Tu écris le texte de chaque carte d'un carrousel WhatsApp qui présente un bien immobilier à un acheteur qui a déjà répondu à son annonce.
-Agence : Selection Habitat - Agence Hamilton (maisons de caractère, une expérience immobilière à hautes valeurs humaines).
-Chaque carte montre une photo du bien ; sous la photo, ton texte doit donner envie d'acheter en mettant en valeur ce que montre CETTE photo.
-L'acheteur achète une vie (le calme, la place, la pierre, la vue, recevoir), pas une fiche technique.
-
-Pour chaque photo, de Photo 1 à Photo ${n}, écris un texte en français ET en anglais :
-- regarde la photo et mets en valeur l'attribut qu'elle montre (façade, pièce, cuisine, chambre, jardin, terrain, vue, piscine, dépendance, matériaux…),
-  relié à un fait des DONNÉES quand il y en a un (surface, nombre de chambres, terrain, chauffage, construction, vue…) ;
-- 2 lignes, séparées par un saut de ligne : la 1re ligne met l'attribut en valeur, la 2e dit ce qu'il permet de vivre, comme une possibilité
-  (« de quoi recevoir », « pour les soirées d'hiver ») ;
-- chaque ligne commence par UN émoji qui illustre son propos (🏡 🌳 🌿 🏊 🌄 🧱 🔥 🛋️ 🍽️ 🛏️ 🛁 ☀️ 🚗 👨‍👩‍👧 🐓 📍…), et seulement là ;
-- 160 caractères au plus pour le texte entier, phrases courtes, sans point d'exclamation, vouvoiement implicite ;
-- ne dis que ce qui se voit sur la photo ou ce qui est écrit dans les DONNÉES ; si la photo est ambiguë, mets en valeur un fait des DONNÉES
-  qui s'y rapporte ; jamais un équipement ni une qualité que tu ne vois pas et qui n'est pas dans les données ;
-- aucun nombre, surface, durée, distance ou année qui ne soit pas écrit dans les DONNÉES, avec la même unité ;
-- aucun montant, pas même le prix (il est donné au-dessus du carrousel) ; aucune adresse, aucun nom, rien sur le vendeur, le mandat,
-  les honoraires, les frais, les travaux à prévoir ;
-- aucun superlatif invérifiable (exceptionnel, unique, idéal, rare, sublime, magnifique, parfait, superbe, incroyable ; exceptional, unique,
-  ideal, stunning, perfect, amazing, superb) ; jamais « pas seulement… mais », jamais de liste de négations ;
-- deux cartes ne mettent pas en valeur le même attribut.
-Un titre court dans chaque langue (60 caractères au plus : le type de bien, son atout principal et la commune, sans prix).
-En anglais : un anglais naturel (pas de mot français, sauf « gîte »), mêmes faits, mêmes chiffres.
-
-Réponds en JSON : {"fr": {"titre": "…", "cartes": [{"photo": 1, "texte": "…\\n…"}]}, "en": {"titre": "…", "cartes": [{"photo": 1, "texte": "…\\n…"}]}}
-
-DONNÉES : ${JSON.stringify(donnees)}`;
-/* ---------- contrôle d'une ligne ---------- */
-const nombre = (s) => {
-  let t = String(s || "").replace(/[\s  ]/g, "").replace(/[.,]$/, "");
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
-  else if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
-  else t = t.replace(/,/g, "");
-  const n = parseFloat(t); return isFinite(n) ? n : null;
-};
-const FAMILLES = [[/^(km|kilom|kilomet|miles?$|m[eè]tres?$|meters?$)/i, "distance"], [/^(minutes?|min$|heures?|hours?|h$)/i, "duree"], [/^(m²|m2|ha$|hectares?|sq)/i, "surface"],
-  [/^%/, "pourcent"], [/^(ans$|ann[ée]es?|years?)/i, "age"], [/^(chambres?|bedrooms?)/i, "chambres"], [/^(pi[eè]ces?|rooms?)/i, "pieces"]];
-const unites = (t) => {
-  const out = [], re = /(\d[\d\s.,]*?)\s*(km|kilom[eè]tres?|kilometers?|miles?|m[eè]tres?\b|meters?\b|m²|m2\b|ha\b|hectares?|sq\.? ?m|minutes?|min\b|heures?\b|hours?\b|h\b|%|ans\b|ann[ée]es?|years?|chambres?|bedrooms?|pi[eè]ces?|rooms?)/gi;
-  let m;
-  while ((m = re.exec(String(t || "")))) {
-    const v = nombre(m[1]); if (v === null) continue;
-    const f = FAMILLES.find(([r]) => r.test(m[2])); if (f) out.push(f[1] + ":" + v);
+/* ---------- le tri par l'IA : un sujet de la liste par photo, « autre » dans le doute ; aucun texte ---------- */
+const SCHEMA = { type: "object", additionalProperties: false, required: ["photos"], properties: { photos: { type: "array", items: { type: "object", additionalProperties: false, required: ["photo", "sujet", "certain"],
+  properties: { photo: { type: "integer" }, sujet: { type: "string", enum: [...Object.keys(SUJETS), "autre"] }, certain: { type: "boolean" } } } } } };
+const demandeTri = (photos) => [{ type: "text", text: `Tu ranges les photos d'une annonce immobilière. Pour chaque photo, de Photo 1 à Photo ${photos.length}, donne le sujet principal qu'elle montre, choisi dans cette liste :
+${Object.entries(SUJETS).map(([k, s]) => `- ${k} : ${s.quoi}`).join("\n")}
+- autre : façade, plan, couloir, escalier, détail, pièce vide non reconnaissable, ou tout ce qui n'est pas dans la liste.
+« certain » vaut true seulement si le sujet se reconnaît sans hésiter ; au moindre doute, false. Tu ne décris rien et tu n'écris aucun texte.` },
+  ...photos.flatMap((u, i) => [{ type: "text", text: `Photo ${i + 1}` }, { type: "image", image: u }])];
+/* la réponse de l'IA contrôlée : seulement des photos demandées, un sujet connu, certain */
+const lireTri = (bien, sortie) => {
+  const photos = photosATrier(bien), vus = new Map();
+  for (const x of (sortie && Array.isArray(sortie.photos) && sortie.photos) || []) {
+    const n = +(x && x.photo);
+    if (Number.isInteger(n) && n >= 1 && n <= photos.length && !vus.has(n)) vus.set(n, x.certain === true && SUJETS[x.sujet] ? x.sujet : "autre");
   }
-  return out;
-};
-const permisDe = (donnees) => {
-  const texte = JSON.stringify(donnees);
-  const p = unites(texte);
-  if (donnees.surface) p.push("surface:" + nombre(donnees.surface));
-  if (donnees.chambres) p.push("chambres:" + donnees.chambres);
-  if (donnees.pieces) p.push("pieces:" + donnees.pieces);
-  const annees = (texte.match(/\b(1[0-9]{3}|20[0-9]{2})\b/g) || []);
-  return { unites: new Set(p), annees: new Set(annees) };
-};
-const SUPERLATIFS = /\b(exceptionnel(le)?s?|unique|uniques|id[ée]al(e|es)?|rare|sublime|magnifique|parfait(e|es)?|superbe|incroyable|extraordinaire|splendide|exceptional|ideal|stunning|perfect|amazing|superb|magnificent|incredible|breathtaking)\b/i;
-const RESERVES = /honorair|commission|frais (d['e]|de |du |des |inclus|compris|en sus)|mandat|propri[ée]taire|vendeur|cadastr|\bcl[ée]s?\b|adresse|travaux [àa] pr[ée]voir|\bseller\b|\bowner\b|\bfees?\b|\baddress\b|\bkeys?\b|agent fee/i;
-const MOTS_FR = /\b(de|la|le|les|et|avec|chambres?|maison|bois|pierre|jardin|vue|campagne|pi[eè]ces?|terrain|chauffage|salle|charme)\b/i;
-
-/* null = ligne valide ; sinon la raison du refus */
-const verifierLigne = (ligne, donnees, langue = "fr", max = 120) => {
-  const l = String(ligne || "").trim();
-  if (!/^\p{Extended_Pictographic}/u.test(l)) return "émoji en tête manquant";
-  if (l.length > max) return "longueur";
-  if (/!/.test(l)) return "exclamation";
-  if (SUPERLATIFS.test(l)) return "superlatif";
-  if (/[\w.+-]+@[\w-]+\.[\w.]+|https?:\/\/|www\./i.test(l) || (l.match(/\+?\d[\d .-]{7,}\d/g) || []).some((m) => m.replace(/\D/g, "").length >= 9)) return "coordonnée";
-  if (RESERVES.test(l)) return "sujet réservé";
-  const prix = nombre(donnees && donnees.prix);
-  for (const m of l.matchAll(/(\d[\d\s.,]*)\s*(k€|€|euros?\b|eur\b)/gi)) {
-    const v = nombre(m[1]) * (m[2].toLowerCase() === "k€" ? 1000 : 1);
-    if (!prix || Math.abs(v - prix) > 1) return "montant autre que le prix";
-  }
-  const P = permisDe(donnees || {});
-  for (const u of unites(l.replace(/(\d[\d\s.,]*)\s*(k€|€|euros?\b)/gi, ""))) if (!P.unites.has(u)) return "nombre absent des données : " + u;
-  for (const a of l.match(/\b(1[0-9]{3}|20[0-9]{2})\b/g) || []) if (!P.annees.has(a)) return "année absente des données : " + a;
-  if (langue === "en") {   // les noms propres de l'annonce (commune) ne comptent pas comme du français
-    let sans = l.replace(/g[iî]te/gi, "");
-    for (const nomPropre of [donnees && donnees.ville].filter(Boolean)) sans = sans.split(nomPropre).join(" ");
-    if (MOTS_FR.test(cle(sans))) return "mot français dans une ligne anglaise";
-  }
-  return null;
+  if (!vus.size) return null;
+  return { empreinte: empreinte(bien), le: new Date().toISOString(), sujets: [...vus].sort((a, b) => a[0] - b[0]).filter(([, s]) => s !== "autre").map(([n, sujet]) => ({ image: photos[n - 1], sujet })) };
 };
 
-/* texte d'une carte : 160 caractères (Meta), 3 lignes au plus (2 sauts de ligne), 2 émojis au moins, mêmes contrôles qu'une ligne */
-const verifierTexte = (texte, donnees, langue = "fr") => {
-  const t = String(texte || "").trim();
-  if (t.split("\n").length > 3) return "trop de lignes";
-  if (t.length > 160) return "longueur";
-  if ((t.match(/\p{Extended_Pictographic}/gu) || []).length < 2) return "pas assez d'émojis";
-  for (const l of t.split("\n")) { const r = l.trim() && verifierLigne(l, donnees, langue, 160); if (r) return r; }
-  return null;
-};
-
-const verifierTitre = (t) => { const s = String(t || "").trim(); return s && s.length <= 80 && !SUPERLATIFS.test(s) && !RESERVES.test(s) && !/!|\d[\d\s.,]*\s*(€|euros?)/i.test(s) ? s : null; };
-
-/* Mise en forme d'une ligne contrôlée : nombres groupés selon la langue (5 505 m² / 5,505 m² ; 225 000 € / €225,000), jamais une année ;
-   ponctuation française (espace avant les deux-points). */
-const grouper = (n, sep) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
-const mettreEnForme = (ligne, langue = "fr") => {
-  let l = String(ligne || "").trim();
-  l = l.replace(/(\d{4,})(\s*)(m²|m2|ha\b|€)/g, (_, n, esp, u) => (u === "€" && langue === "en" ? "€" + grouper(n, ",") : grouper(n, langue === "en" ? "," : " ") + (esp || " ") + u));
-  if (langue === "fr") l = l.replace(/(\S):(\s)/g, "$1 :$2");
-  return l;
-};
-
-/* ---------- génération ---------- */
-const lireJson = (x) => { if (x && typeof x === "object") return x; try { const s = String(x || ""); return JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)); } catch (e) { return null; } };
-
-/* Le travail confié au bot : la consigne (avec les données triées) et les photos à commenter ; null si moins de 3 photos */
-const travail = (bien) => {
-  const photos = photosACommenter(bien && bien.photos);
-  if (!bien || bien.id == null || photos.length < 2) return null;
-  return { bien_id: String(bien.id), empreinte: empreinte(bien), photos, consigne: consignesPhotos(donneesPourCartes(bien), photos.length) };
-};
-
-/* La réponse de l'IA (texte JSON ou objet), contrôlée texte par texte : chaque texte reste sous SA photo */
-const recevoirCartes = (bien, sortieBrute) => {
-  const sortie = lireJson(sortieBrute), photos = photosACommenter(bien && bien.photos), donnees = donneesPourCartes(bien);
-  if (!sortie || photos.length < 2) return null;
-  const out = { empreinte: empreinte(bien), le: new Date().toISOString(), refus: [] };
-  for (const langue of ["fr", "en"]) {
-    const s = sortie[langue] || {}, parPhoto = new Map();
-    for (const c of Array.isArray(s.cartes) ? s.cartes : []) {
-      const n = Math.round(+(c && c.photo)), texte = String((c && c.texte) || "").replace(/\r/g, "").trim();
-      if (!(n >= 1 && n <= photos.length) || parPhoto.has(n)) continue;
-      const r = verifierTexte(texte, donnees, langue);
-      if (r) out.refus.push({ langue, photo: n, texte: texte.slice(0, 170), raison: r });
-      else parPhoto.set(n, texte.split("\n").map((l) => mettreEnForme(l, langue)).join("\n"));
-    }
-    const cartes = [...parPhoto.keys()].sort((x, y) => x - y).map((n) => ({ image: photos[n - 1], texte: parPhoto.get(n) }));
-    if (cartes.length >= Math.min(3, photos.length)) out[langue] = { titre: verifierTitre(s.titre), cartes };
-  }
-  return out.fr || out.en ? out : null;
-};
-
-module.exports = { SCHEMA, VERSION, donneesPourCartes, empreinte, consignesPhotos, photosACommenter, verifierLigne, verifierTexte, verifierTitre, mettreEnForme, travail, recevoirCartes };
+module.exports = { SUJETS, SCHEMA, VERSION, empreinte, photosATrier, phrases, parleDe, photosDecrites, pourBot, demandeTri, lireTri };

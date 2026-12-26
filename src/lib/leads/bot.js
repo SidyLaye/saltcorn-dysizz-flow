@@ -6,17 +6,8 @@
 const { destinataires } = require("./routage");
 
 const CHAMPS_PUBLICS = ["type", "pieces", "chambres", "surface", "ville", "code_postal", "prix"];
-/* cartes du carrousel rédigées par l'application (lib/leads/cartes.js) : seulement le titre et les lignes, par langue */
-const cartesPourBot = (b) => {
-  const c = b && b.cartes, out = {};
-  for (const l of ["fr", "en"]) {
-    const x = c && c[l], titre = x && x.titre ? { titre: x.titre } : {};
-    /* un texte par photo (depuis le 16/10) ; les anciennes cartes (une ligne par photo) restent lisibles jusqu'à leur réécriture */
-    if (x && Array.isArray(x.cartes) && x.cartes.length >= 2) out[l] = { ...titre, cartes: x.cartes.slice(0, 9).map((k) => ({ image: k.image, texte: k.texte })) };
-    else if (x && Array.isArray(x.lignes) && x.lignes.length >= 3) out[l] = { ...titre, lignes: x.lignes.slice(0, 9) };
-  }
-  return Object.keys(out).length ? { cartes: out } : {};
-};
+/* photos décrites du bien (lib/leads/cartes.js) : { photos_decrites: { fr: [{ image, texte }], en } } ; rien tant que les photos ne sont pas triées */
+const cartesPourBot = (b) => { const d = require("./cartes").pourBot(b); return d ? { photos_decrites: d } : {}; };
 /* le bien est-il encore en vente ? statut du CRM lu à l'instant : « EnCours » et diffusé → oui ; autre statut ou non diffusé → non ;
    statut inconnu → null : le bot n'affirme rien */
 const enVente = (b) => {
@@ -142,7 +133,7 @@ const contexte = ({ dossier, lead, bien, photos = [], contact = null, conf, regl
     negociateur: personne ? { prenom: "", nom: personne.nom } : null,
     /* photos : seulement celles du dossier d'images choisi par le client (réglage « photos »), 10 au plus (un carrousel WhatsApp) */
     /* champs publics, contenu public de l'annonce (critères, descriptions, pièces), photos du dossier d'images choisi */
-    bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce, { taxeFonciere: true }), ...(photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10) } : {}), ...cartesPourBot(bien), ...enVente(bien) },
+    bien_public: { ...bienPublic(bien), ...annonce(bien && bien.annonce, { taxeFonciere: true }), ...(photos.length ? { photos_publiques: photos.filter((u) => /^https:\/\//.test(u)).slice(0, 10), ...cartesPourBot(bien) } : {}), ...enVente(bien) },
     /* numéro direct de la personne qui reprend : seulement si le client l'a accepté */
     liens_whatsapp: R.liens_directs === true && tel ? { negociateur: "https://wa.me/" + tel } : {},
     langue_ouverture: "fr",

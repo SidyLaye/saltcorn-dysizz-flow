@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 2.31.0
+
+### Modifié
+- Bot WhatsApp des leads, photos du bien : le texte sous une photo est désormais une phrase de la description de l'annonce, mot pour mot, qui parle de ce que montre cette photo. L'IA de l'application ne fait que trier les photos par sujet (cuisine, chambre, jardin…) ; elle n'écrit plus rien. Une photo dont le sujet n'est pas sûr, ou n'est pas décrit, n'est pas proposée. Le bot reçoit trois photos décrites au plus par langue (`bien_public.photos_decrites`), en plus de la photo principale. Les textes rédigés auparavant (`bien_public.cartes`, événement `cartes_redigees`) ne sont plus produits ni lus.
+- Bot WhatsApp des leads, fiche PDF : fabriquée en arrière-plan dès le début de la conversation, en français et en anglais, qu'elle soit envoyée ou non, puis envoyée telle quelle sans relire le CRM. Contenu changé : la fiche est refaite à la lecture suivante du contexte. Bien vu vendu ou retiré : la fiche prête est effacée. Fiche absente (serveur redémarré, préparation en échec) : fabriquée à la demande, comme avant.
+
+### Réglages
+- `bot.fiches_avance = false` coupe la préparation des fiches ; `bot.cartes_bot = false` coupe le tri des photos ; `bot.cartes_plafond_jour` (60) reste le plafond quotidien de tris.
+
 ## 2.30.11
 
 ### Corrigé

@@ -52,7 +52,7 @@ const T = {
     ["photos", "String"], ["fictif", "Bool"],
     /* contenu de l'annonce (JSON : critères, descriptions, pièces), trié par lib/leads/bot.js avant d'aller au bot */
     ["details", "String"],
-    /* cartes du carrousel rédigées par l'IA de l'application (JSON : empreinte, fr, en), refaites quand l'annonce change */
+    /* sujet montré par chaque photo du bien, trié par l'IA (JSON : empreinte, sujets), refait quand les photos changent */
     ["cartes", "String"]] },
   portails: { name: "ld_portails", desc: "Portails déclarés par le client (sans code)", fields: [
     ["nom", "String", { required: true }], ["domaines", "String"], ["objets_lead", "String"], ["objets_non_lead", "String"], ["libelles", "String"], ["reference", "String"], ["nature", "String"], ["actif", "Bool"], ["origine", "String"]] },

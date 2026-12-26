@@ -3,6 +3,8 @@
    après une désinscription. Saltcorn, le CRM et Meta sont simulés. Données fictives. */
 "use strict";
 const assert = require("assert");
+process.env.TMPDIR = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "fiches-essai-"));   // fiches prêtes : dossier propre à cet essai
+process.on("exit", () => require("fs").rmSync(process.env.TMPDIR, { recursive: true, force: true }));
 const Module = require("module");
 const orig = Module._load;
 const M = require("../src/lib/leads/crm/memoire");
@@ -34,16 +36,15 @@ crm.bienEtPhotos = async (id, ...a) => { LECTURES++; if (LENT) await new Promise
   return { ...(await lireVrai(id, ...a)), ...(CRM_CHANGE[id] || {}) }; };
 let BOT = {}, MODE = "reel"; const mails = []; const meta = [];
 /* IA de l'application (cartes du carrousel), simulée ; journal des appels du jour */
-let IA_SORTIE = null, APPELS_IA = 0, IA_ACTIF = false; const notesIA = [];
+let DEMANDE_IA = null, IA_SORTIE = null, APPELS_IA = 0, IA_ACTIF = false; const notesIA = [];
 Module._load = function (req, parent, ...rest) {
   const de = (parent && parent.filename) || "";
   if (/tables[\\/]bot\.js$/.test(de)) {
     if (req === "./schema") return { tables: async () => T, prefixe: () => "ld_", definitions: () => [] };
     if (req === "./conf") return { ...C, charger: async () => ({ conf: CONF, crm: { type: "memoire", mode: MODE }, reglages: { envoi_mails: true, ia_actif: IA_ACTIF, ia_plafond_jour: 5 } }), reglages: async () => ({ bot: JSON.stringify(BOT) }) };
-    if (req === "./core") return { flowApi: () => ({ crmDepuisCoffre: () => crm, iaDepuisCoffre: () => ({ generer: async () => { APPELS_IA++; return IA_SORTIE; } }) }) };
+    if (req === "./core") return { flowApi: () => ({ crmDepuisCoffre: () => crm, iaDepuisCoffre: () => ({ generer: async (demande) => { APPELS_IA++; DEMANDE_IA = demande; if (IA_SORTIE instanceof Error) throw IA_SORTIE; return IA_SORTIE; } }) }) };
     if (req === "./gabarits") return { appelsDuJour: async () => notesIA.length, noter: async (a) => notesIA.push(a) };
     if (req === "../../envois") return { envoyer: async (m, o) => { mails.push(...m.map((x) => ({ ...x, simuler: o.simuler }))); return { resume: `${m.length} message(s)` }; } };
-    if (req === "../../verrou") return { sous: async (k, fn) => fn() };
     if (req === "../../../garde") return { lireSecret: async (n) => ({ JETON_WA: "jeton-fictif", JETON_N8N: "jeton-n8n" })[n] };
   }
   if (/tables[\\/]catalogue\.js$/.test(de)) {
@@ -55,13 +56,13 @@ Module._load = function (req, parent, ...rest) {
   return orig.call(this, req, parent, ...rest);
 };
 let JOURNAL_PANNE = false;
-let GOTENBERG = 0;   // fiche sur le modèle de Sidy (12/11) : Gotenberg imprime la page HTML (simulé : un petit PDF), hors des appels à Meta
-global.fetch = async (url, o) => { if (/gotenberg/.test(url)) { GOTENBERG++; return { ok: true, arrayBuffer: async () => Buffer.from("%PDF-1.7 essai") }; }
+let GOTENBERG = 0, GOTENBERG_LENT = 0, GOTENBERG_PANNE = false;   // fiche sur le modèle de Sidy (12/11) : Gotenberg imprime la page HTML (simulé : un petit PDF), hors des appels à Meta
+global.fetch = async (url, o) => { if (/gotenberg/.test(url)) { GOTENBERG++; if (GOTENBERG_LENT) await new Promise((r) => setTimeout(r, GOTENBERG_LENT)); if (GOTENBERG_PANNE) throw new Error("Gotenberg arrêté"); return { ok: true, arrayBuffer: async () => Buffer.from("%PDF-1.7 essai") }; }
   const corpsMeta = typeof o.body === "string" ? JSON.parse(o.body) : {};
   meta.push({ url, to: corpsMeta.to || null, modele: corpsMeta.template ? corpsMeta.template.name : null, langue: corpsMeta.template ? corpsMeta.template.language.code : null, corps: corpsMeta, entetes: o.headers || {} });
   if (/wa-bot-events$/.test(url) && JOURNAL_PANNE) throw new Error("journal indisponible");
   return { ok: true, json: async () => (/media$/.test(url) ? { id: "m1" } : { messages: [{ id: "wamid.1" }] }) }; };
-const { repondre } = require("../src/lib/leads/tables/bot");
+const { repondre, enFondFini } = require("../src/lib/leads/tables/bot");
 const sortie = (code, plus = {}) => ({ type: "sortie", noeud: "TB3", quand: "2026-10-13T10:00:00Z", donnees: { code, statut: "demande transmise", temperature: "HOT", dernier_message: "Je veux visiter", ...plus } });
 
 (async () => {
@@ -288,31 +289,63 @@ const sortie = (code, plus = {}) => ({ type: "sortie", noeud: "TB3", quand: "202
   assert.ok(alertes.length > 0 && new Set(alertes.map((m) => m.a)).size === alertes.length, "une alerte par destinataire, une seule fois : " + JSON.stringify(alertes.map((m) => m.a)));
   assert.strictEqual((await repondre("fiche", { telephone: "33622222222" })).echec, true);
 
-  /* cartes du carrousel (demande de Sidy du 16/10) : un texte par photo, rédigé par l'IA de Botpress (le bot, après sa réponse au lead),
-     contrôlé et gardé ici avec le bien ; le contexte confie le travail au bot quand les textes manquent ou ne suivent plus l'annonce */
+  /* photos décrites (Sidy, 26/12) : l'IA de l'application trie les photos en arrière-plan ; les textes sont des phrases de la description */
   {
-    const BOTc = BOT; BOT = { ...BOT, photos: "pr_p" };
-    const P4 = ["https://x.fr/c1.jpg", "https://x.fr/c2.jpg", "https://x.fr/c3.jpg", "https://x.fr/c4.jpg"];
-    CRM_CHANGE[99] = { photos: P4 }; for (const x of T.biens.L.filter((y) => y.crm_id === "99")) x.synchro_le = new Date(0);
-    let ctx = await repondre("contexte", { telephone: "33611111111", dossier_id: 7 });
-    const job = ctx.cartes_a_rediger;
-    assert.ok(job && job.bien_id === "99" && job.photos.length === 3 && /Photo 1 à Photo 3/.test(job.consigne), "textes absents : le travail est confié au bot");
-    assert.equal((await repondre("contexte", { telephone: "33611111111", dossier_id: 7 })).cartes_a_rediger, undefined, "un seul bot à la fois pour un même bien");
-    const sortie = { fr: { titre: "Maison de 5 pièces à Cahors", cartes: [{ photo: 1, texte: "🏡 120 m² et 5 pièces.\n👨‍👩‍👧 De la place pour toute la famille." },
-      { photo: 2, texte: "🌳 Un extérieur au calme.\n☀️ Pour profiter des beaux jours." }, { photo: 3, texte: "🛏️ Des chambres au calme.\n🌙 Pour bien se reposer." },
-      { photo: 3, texte: "doublon" }] }, en: { titre: "House in Cahors", cartes: [] } };
-    const lot = (id, empreinte) => repondre("evenement", { telephone: "33611111111", dossier_id: 7, event_id: id,
-      evenements: [{ type: "cartes_redigees", donnees: { bien_id: "99", empreinte, sortie: JSON.stringify(sortie) } }] });
-    const r = await lot("evc1", job.empreinte);
-    assert.deepEqual(r.cartes.fr.cartes.map((x) => x.image), P4.slice(0, 3), "le bot reçoit aussitôt les textes contrôlés, chacun avec sa photo");
-    const l99 = T.biens.L.find((y) => y.crm_id === "99");
-    assert.equal(JSON.parse(l99.cartes).fr.cartes.length, 3, "textes gardés avec le bien");
-    l99.synchro_le = new Date();
-    ctx = await repondre("contexte", { telephone: "33611111111", dossier_id: 7 });
-    assert.equal(ctx.cartes_a_rediger, undefined, "textes à jour : plus rien à rédiger");
-    assert.equal(ctx.bien_public.cartes.fr.cartes[0].texte, "🏡 120 m² et 5 pièces.\n👨‍👩‍👧 De la place pour toute la famille.");
-    assert.equal((await lot("evc2", "empreinte-ancienne")).cartes, undefined, "réponse pour une annonce qui a changé entre-temps : ignorée");
-    delete CRM_CHANGE[99]; BOT = BOTc;
+    await enFondFini(); const BOTc = BOT; BOT = { ...BOT, photos: "pr_p" }; IA_ACTIF = true;
+    const P4 = [1, 2, 3, 4].map((n) => `https://x.fr/c${n}.jpg`);
+    const an = { criteres: [], pieces: [], descriptions: [{ langue: "fr", titre: "", texte: "La cuisine ouvre sur la cour. Trois chambres occupent l'étage." }] };
+    const vieillir = () => { for (const x of T.biens.L.filter((y) => y.crm_id === "99")) x.synchro_le = new Date(0); };
+    CRM_CHANGE[99] = { photos: P4, annonce: an }; vieillir();
+    IA_SORTIE = { photos: [{ photo: 1, sujet: "chambre", certain: true }, { photo: 2, sujet: "cuisine", certain: true }, { photo: 3, sujet: "bain", certain: true }] };
+    APPELS_IA = 0; notesIA.length = 0;
+    const lire = async () => (await repondre("contexte", { telephone: "33633333333" }));
+    let ctx = await lire();
+    assert.equal(ctx.bien_public.photos_decrites, undefined, "pas encore triées : le bot montre la photo principale"); assert.equal(ctx.cartes_a_rediger, undefined);
+    await enFondFini(); assert.equal(APPELS_IA, 1); assert.deepEqual(DEMANDE_IA.filter((x) => x.type === "image").map((x) => x.image), P4.slice(1), "la photo principale n'est pas triée");
+    assert.equal(notesIA.length, 0, "ne consomme pas le plafond de lecture des mails");
+    ctx = await lire(); await enFondFini();
+    assert.deepEqual(ctx.bien_public.photos_decrites.fr, [{ image: P4[1], texte: "Trois chambres occupent l'étage." }, { image: P4[2], texte: "La cuisine ouvre sur la cour." }], "la phrase sous une photo parle de cette photo ; la salle de bains, non décrite, n'est pas montrée");
+    assert.deepEqual(ctx.bien_public.photos_decrites.en, []); assert.equal(APPELS_IA, 1, "triées une seule fois");
+    /* photos changées et IA en panne : ancien tri ignoré, panne notée, le bot répond quand même, pas de nouvel essai aussitôt */
+    CRM_CHANGE[99] = { photos: ["https://x.fr/n1.jpg", "https://x.fr/n2.jpg"], annonce: an }; vieillir(); IA_SORTIE = new Error("crédit épuisé");
+    const TR = globalThis[Symbol.for("dysizz-flow.leads.bot.tri-photos")]; TR.biens.clear();
+    ctx = await lire(); assert.equal(ctx.bien_public.photos_decrites, undefined); await enFondFini(); await lire(); await enFondFini();
+    assert.equal(APPELS_IA, 2); assert.ok(T.bot.L.some((l) => l.type === "photos_tri_echec" && /crédit épuisé/.test(l.texte)));
+    /* coupé par réglage */
+    TR.biens.clear(); BOT = { ...BOT, cartes_bot: false }; await lire(); await enFondFini(); assert.equal(APPELS_IA, 2);
+    IA_ACTIF = false; delete CRM_CHANGE[99]; BOT = BOTc; vieillir();
+  }
+
+  /* fiches PDF fabriquées au début de la conversation, envoyées sans relire le CRM (Sidy, 26/12) */
+  {
+    await enFondFini(); const BOTp = BOT; BOT = { ...BOT, numeros_essai: { ...BOT.numeros_essai, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => ["3365000000" + n, { bien: "99", prenom: "Zoé", negociateur: "50" + n }])) } };
+    const vieillir = () => { for (const x of T.biens.L.filter((y) => y.crm_id === "99")) x.synchro_le = new Date(0); };
+    const envois = (n) => meta.filter((m) => m.to === "3365000000" + n).length;
+    GOTENBERG = 0; await repondre("contexte", { telephone: "33650000001" }); await enFondFini();
+    assert.equal(GOTENBERG, 2, "préparées en français et en anglais"); assert.equal(envois(1), 0, "préparer n'envoie rien");
+    vieillir(); LECTURES = 0; let f = await repondre("fiche", { telephone: "33650000001", langue: "en" });
+    assert.equal(f.envoyee, true); assert.equal(GOTENBERG, 2, "la fiche prête part telle quelle"); assert.equal(LECTURES, 0, "aucune relecture du CRM"); assert.equal(envois(1), 1);
+    /* même bien, rien de changé : rien n'est refait ; prix changé : refaites, les anciennes effacées */
+    for (let i = 0; i < 2; i++) { await repondre("contexte", { telephone: "33650000001" }); await enFondFini(); }   // relu dans le CRM, puis dans l'application
+    PANNE = new Error("CRM en panne"); vieillir(); await repondre("contexte", { telephone: "33650000001" }); await enFondFini(); PANNE = null; assert.equal(GOTENBERG, 2);
+    vieillir(); CRM_CHANGE[99] = { prix: 239000 }; const fichiers = () => require("fs").readdirSync(require("path").join(process.env.TMPDIR, "dysizz-fiches")).length, nb = fichiers();
+    await repondre("contexte", { telephone: "33650000001" }); await enFondFini(); assert.equal(GOTENBERG, 4); assert.equal(fichiers(), nb);
+    /* demandée pendant la préparation : attendue, une seule fabrication par langue, un seul envoi */
+    GOTENBERG = 0; GOTENBERG_LENT = 60; await repondre("contexte", { telephone: "33650000002" });
+    f = await repondre("fiche", { telephone: "33650000002" }); await enFondFini(); GOTENBERG_LENT = 0;
+    assert.equal(f.envoyee, true); assert.equal(GOTENBERG, 2); assert.equal(envois(2), 1);
+    /* préparation en échec : la fiche est fabriquée à la demande */
+    GOTENBERG_PANNE = true; await repondre("contexte", { telephone: "33650000003" }); await enFondFini(); GOTENBERG_PANNE = false;
+    assert.equal((await repondre("fiche", { telephone: "33650000003" })).envoyee, true);
+    /* bien vu vendu à l'ouverture d'une conversation : la fiche prête est effacée, rien ne part */
+    await repondre("contexte", { telephone: "33650000004" }); await enFondFini();
+    vieillir(); CRM_CHANGE[99] = { statut: "Vendu", diffuse: true }; await repondre("contexte", { telephone: "33650000004" }); await enFondFini();
+    assert.deepEqual(await repondre("fiche", { telephone: "33650000004" }), { echec: true, raison: "plus en vente" }); assert.equal(envois(4), 0);
+    vieillir(); delete CRM_CHANGE[99];
+    /* désinscrit : rien n'est préparé ; réglage coupé : pareil */
+    GOTENBERG = 0; await repondre("evenement", { telephone: "33650000005", event_id: "evp5", evenements: [{ type: "optout", donnees: {} }] });
+    await repondre("contexte", { telephone: "33650000005" }); BOT = { ...BOT, fiches_avance: false }; await repondre("contexte", { telephone: "33650000006" }); await enFondFini(); assert.equal(GOTENBERG, 0);
+    BOT = BOTp; vieillir(); meta.length = 2;
   }
 
   /* bien encore en vente (revue du 15/10, tâche 4) : statut lu à l'instant dans le CRM ; inconnu → null (le bot ne dit rien) */
@@ -330,6 +363,7 @@ const sortie = (code, plus = {}) => ({ type: "sortie", noeud: "TB3", quand: "202
     /* bien vendu : aucune fiche PDF (plan, tâche 4) */
     BOT.numeros_essai[33644444444] = { reference: "30123", prenom: "Léa" };
     vieillir(); CRM_CHANGE[99] = { statut: "Vendu", diffuse: true }; const n0 = meta.length;
+    await repondre("contexte", { telephone: "33644444444" }); await enFondFini();   // le bot lit toujours le contexte avant de demander la fiche
     assert.deepEqual(await repondre("fiche", { telephone: "33644444444" }), { echec: true, raison: "plus en vente" }); assert.equal(meta.length, n0, "aucune fiche d'un bien vendu");
     delete BOT.numeros_essai[33644444444];
     delete CRM_CHANGE[99];
@@ -450,12 +484,12 @@ const sortie = (code, plus = {}) => ({ type: "sortie", noeud: "TB3", quand: "202
   assert.strictEqual(autres.biens[0].bien_public.details["Surface terrain"], "800 m²"); assert.ok(!/Secrète/.test(JSON.stringify(autres)), "jamais l'adresse");
   assert.deepStrictEqual(autres.biens[0].bien_public.photos_publiques, ["https://x.fr/97.jpg"]); assert.strictEqual(autres.biens[0].negociateur.nom, "Julie Autre");
   assert.strictEqual((await repondre("biens", { telephone: "33611111111", criteres: { lieu: "Figeac", prix_max: 1000000 } })).biens[0].id, 96, "critères du prospect");
-  /* autres biens : les cartes déjà rédigées pour un bien sont rendues avec lui */
+  /* autres biens : les photos déjà triées d'un bien sont rendues avec lui ; un ancien texte écrit par l'IA (avant le 26/12) est ignoré */
   await new Promise((r) => setTimeout(r, 20));   // copies en arrière-plan
   const l97 = T.biens.L.find((b) => b.crm_id === "97");
   l97.cartes = JSON.stringify({ empreinte: "x", fr: { titre: "Maison avec terrain à Cahors", lignes: ["🌳 800 m² de terrain", "🏡 110 m² et 4 pièces", "💶 210 000 €"] } });
   const avecCartes = await repondre("sh_biens", { telephone: "33611111111" });
-  assert.deepEqual(avecCartes.biens[0].bien_public.cartes.fr.titre, "Maison avec terrain à Cahors");
+  assert.equal(avecCartes.biens[0].bien_public.cartes, undefined); assert.equal(avecCartes.biens[0].bien_public.photos_decrites, undefined);
   await new Promise((ok) => setTimeout(ok, 50));   // la copie se fait en arrière-plan
   assert.ok(T.biens.L.some((b) => b.crm_id === "97" && b.photos), "copie gardée pour la fiche et la visite");
   mails.length = 0;
