@@ -97,10 +97,20 @@ module.exports = [
           detail: (r.trace || []).join(" · "), remplace: liste.some((d) => /^remplace/.test(d.raison || "")) || (x.actif !== false && !perso), inactif: x.actif === false, maj_le: maintenant };
       });
       const garder = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => champs.has(k)));
-      /* petite table (une ligne par personne) : on remplace tout, d'un coup */
-      await t.deleteRows({});
-      for (const l of lignes) await t.insertRow(garder(l));
-      return { lignes: lignes.length, remplaces: lignes.filter((l) => l.remplace).length };
+      /* une ligne par personne : seules les lignes qui changent sont écrites. Tout effacer puis tout réécrire prenait
+         une dizaine de secondes à chaque congé enregistré, pendant lesquelles la liste était vide ou incomplète. */
+      const dit = (v) => (v === undefined || v === "" ? null : v);
+      const avant = new Map(), enTrop = [];
+      for (const r of await t.getRows({})) if (avant.has(String(r.personne))) enTrop.push(r.id); else avant.set(String(r.personne), r);
+      let ecrites = 0;
+      for (const l of lignes.map(garder)) {
+        const a = avant.get(String(l.personne));
+        avant.delete(String(l.personne));
+        if (!a) { await t.insertRow(l); ecrites++; }
+        else if (Object.keys(l).some((k) => !["personne", "maj_le"].includes(k) && dit(a[k]) !== dit(l[k]))) { await t.updateRow(l, a.id); ecrites++; }
+      }
+      for (const id of [...enTrop, ...[...avant.values()].map((r) => r.id)]) { await t.deleteRows({ id }); ecrites++; }
+      return { lignes: lignes.length, remplaces: lignes.filter((l) => l.remplace).length, ecrites };
     },
   },
   {

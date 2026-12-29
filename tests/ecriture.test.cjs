@@ -19,6 +19,15 @@ const run = (row, user) => bloc.run({ ...conf }, { ...row, user }, api);
   assert.deepStrictEqual(await run({ ticket: 1, message: "intrus", demandeur: 20 }, { id: 20, role_id: 80 }), { __saltcorn: true, error: "Ce ticket n'est pas le vôtre" }, "un autre client est refusé");
   assert.deepStrictEqual(await run({ ticket: 99, message: "?" }, { id: 20, role_id: 80 }), { __saltcorn: true, error: "Ce ticket n'est pas le vôtre" }, "ticket absent : refusé");
   assert.deepStrictEqual(await run({ ticket: 2, message: "réponse" }, { id: 1, role_id: 1 }), { __saltcorn: true, set_fields: { demandeur: 20 } }, "l'admin répond : le message est rattaché au demandeur");
+  /* dates : posées par le serveur ; « creation » une seule fois, « toujours » à chaque écriture */
+  const dater = (row, d) => bloc.run({ lien: {}, recopier: {}, dater: d }, { ...row, user: { id: 10, role_id: 80 } }, api);
+  const neuf = await dater({ titre: "x" }, { cree_le: "creation", maj_le: "toujours" });
+  assert.ok(Math.abs(neuf.set_fields.cree_le - Date.now()) < 2000 && Math.abs(neuf.set_fields.maj_le - Date.now()) < 2000, "un nouveau ticket est daté");
+  assert.deepStrictEqual(Object.keys((await dater({ id: 5, titre: "x", cree_le: null }, '{"cree_le":"creation","maj_le":"toujours"}')).set_fields), ["maj_le"], "une modification ne touche pas la date de création");
+  assert.deepStrictEqual(await dater({ horodatage: "2026-01-01" }, { horodatage: "creation" }), { __saltcorn: true }, "une date déjà donnée est gardée");
+  /* valeurs de départ : seulement à la création, seulement si vide */
+  const depart = (row) => bloc.run({ lien: {}, recopier: {}, defauts: '{"statut":"recue"}' }, { ...row, user: { id: 10, role_id: 80 } }, api);
+  assert.deepStrictEqual((await depart({ titre: "x" })).set_fields, { statut: "recue" }); assert.deepStrictEqual(await depart({ statut: "en_cours" }), { __saltcorn: true }); assert.deepStrictEqual(await depart({ id: 3, statut: null }), { __saltcorn: true }, "un ancien ticket n'est pas modifié");
   /* branché comme action Saltcorn : le résultat va tel quel au « Validate » (error / set_fields) */
   const action = toAction(bloc);
   const r = await action.run({ configuration: { lien: JSON.stringify(conf.lien), refuser_si: conf.refuser_si, message: conf.message, recopier: JSON.stringify(conf.recopier) }, row: { ticket: 2, message: "x", demandeur: 10 }, user: { id: 10, role_id: 80 } }).catch((e) => ({ exception: e.message }));

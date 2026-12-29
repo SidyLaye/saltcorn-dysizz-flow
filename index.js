@@ -1,4 +1,4 @@
-/* dysizz-flow 2.31.2 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.32.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,10 +10,16 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.31.2" : "dev";
+    var VERSION2 = true ? "2.32.0" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
-    var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
+    var denied = (res) => {
+      const req = res.req || {};
+      const pageVoulue = req.method === "GET" && !req.xhr && /text\/html/.test(String((req.headers || {}).accept || ""));
+      if (pageVoulue && !(req.user && req.user.id)) return res.redirect("/auth/login?dest=" + encodeURIComponent(req.originalUrl || "/"));
+      if (pageVoulue && typeof res.sendWrap === "function") return res.status(403).sendWrap("Page r\xE9serv\xE9e", { above: [{ type: "blank", isHTML: true, contents: '<div style="max-width:560px;margin:12vh auto;text-align:center"><h1 style="font-size:1.4rem">Cette page est r\xE9serv\xE9e \xE0 l\u2019administrateur</h1><p><a href="/">Retour \xE0 l\u2019accueil</a></p></div>' }] });
+      return res.status(403).send("R\xE9serv\xE9 aux administrateurs");
+    };
     var stable = (v) => Array.isArray(v) ? `[${v.map(stable).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().filter((k) => k !== "rndid").map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}` : JSON.stringify(v);
     var hash = (v) => {
       const s = stable(v);
@@ -92669,6 +92675,7 @@ var require_portails = __commonJS({
       }
       return null;
     };
+    var OBJET_SITE = /^\s*(demande aupr[èe]s de|request to|cr[ée]ation (de )?compte sur|account creation on)\s+\S/i;
     var PORTAILS = [
       {
         id: "leboncoin",
@@ -93052,9 +93059,11 @@ var require_portails = __commonJS({
         }
       },
       {
+        /* 13/12/2026 : les formulaires des sites partent aussi de « no-reply@immo-facile.com » ; même mail, même objet. On ne retient que
+           les objets du formulaire : le reste d'immo-facile.com (assistance, factures, retours d'envoi) garde sa règle « service ». */
         id: "site_agence",
         nom: "Site d'agence (AC3)",
-        test: (d) => /ac3-groupe\.com$/.test(d),
+        test: (d, o) => /ac3-groupe\.com$/.test(d) || /(^|\.)immo-facile\.com$/.test(d) && OBJET_SITE.test(String(o || "")),
         /* création de compte sur le site : un lead seulement si le mail porte le client (e-mail ou téléphone) ET un bien */
         valider: ({ o, r }) => /cr[ée]ation (de )?compte|account creation|account created/i.test(o) ? (r.contact.email || r.contact.telephone) && (r.bien.reference || r.bien.titre || r.bien.id_crm) ? "lead" : r.contact.email || r.contact.telephone ? (r.suspect = "cr\xE9ation de compte sur le site, sans bien : \xE0 traiter \xE0 la main", "lead") : "non_lead" : null,
         nature: (o) => /résolution de votre demande|demande d.assistance|ticket/i.test(o) ? "non_lead" : /demande|request|création compte|account/i.test(o) ? "lead" : "non_lead",
@@ -97315,9 +97324,27 @@ var require_leads = __commonJS({
             };
           });
           const garder = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => champs.has(k)));
-          await t.deleteRows({});
-          for (const l of lignes) await t.insertRow(garder(l));
-          return { lignes: lignes.length, remplaces: lignes.filter((l) => l.remplace).length };
+          const dit = (v) => v === void 0 || v === "" ? null : v;
+          const avant = /* @__PURE__ */ new Map(), enTrop = [];
+          for (const r of await t.getRows({})) if (avant.has(String(r.personne))) enTrop.push(r.id);
+          else avant.set(String(r.personne), r);
+          let ecrites = 0;
+          for (const l of lignes.map(garder)) {
+            const a = avant.get(String(l.personne));
+            avant.delete(String(l.personne));
+            if (!a) {
+              await t.insertRow(l);
+              ecrites++;
+            } else if (Object.keys(l).some((k) => !["personne", "maj_le"].includes(k) && dit(a[k]) !== dit(l[k]))) {
+              await t.updateRow(l, a.id);
+              ecrites++;
+            }
+          }
+          for (const id of [...enTrop, ...[...avant.values()].map((r) => r.id)]) {
+            await t.deleteRows({ id });
+            ecrites++;
+          }
+          return { lignes: lignes.length, remplaces: lignes.filter((l) => l.remplace).length, ecrites };
         }
       },
       {
@@ -98713,22 +98740,35 @@ var require_cartes = __commonJS({
     var empreinte = (bien) => crypto.createHash("sha1").update(JSON.stringify([VERSION2, photosATrier(bien)])).digest("hex");
     var sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     var MAX = 160;
-    var extraits = (s) => {
-      if (s.length <= MAX) return [s];
-      const out = [];
-      let cours = "";
-      for (const m of s.split(/(?<=[,;:])\s+/)) {
-        if (cours && (cours + " " + m).length > MAX - 4) {
-          out.push(cours);
-          cours = m;
-        } else cours = cours ? cours + " " + m : m;
-      }
-      out.push(cours);
-      return out.map((x, i) => (i ? "\u2026 " : "") + x.replace(/[,;:]$/, "") + (i < out.length - 1 ? " \u2026" : "")).filter((x) => x.length <= MAX && x.length >= 20 && x.split("(").length === x.split(")").length);
+    var entier = (x, min = 20) => x.length <= MAX && x.length >= min && x.split("(").length === x.split(")").length;
+    var couper = (s) => {
+      if (s.length <= MAX) return { debut: [s], suite: [] };
+      const m = s.split(/(?<=[,;:])\s+/);
+      let n = 1;
+      while (n < m.length && m.slice(0, n + 1).join(" ").length <= MAX - 4) n++;
+      return { debut: [m.slice(0, n).join(" ").replace(/[,;:]$/, "") + (n < m.length ? " \u2026" : "")].filter((x) => entier(x)), suite: m.slice(n).map((x, i) => ({ x: x.replace(/[,;:]$/, ""), avant: m[n + i - 1] })) };
     };
-    var phrases = (bien, langue) => {
+    var decoupees = (bien, langue) => {
       const an = B.annonce(bien && bien.annonce) || {}, titre = sansAccent((an.titre_annonce || {})[langue]).trim();
-      return String((an.description_annonce || {})[langue] || "").replace(/<[^>]+>/g, " ").split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«"-])/).map((s) => s.replace(/\s+/g, " ").replace(/^[-–•*\s]+/, "").replace(/[,;:\s]+$/, "")).filter((s) => s.length >= 15 && !/€|%|@|www\.|https?:|\d[\d .]{8,}\d/i.test(s) && sansAccent(s) !== titre && !/\b(honoraires?|frais|fees?|mandats?|agences?|agency|hamilton|selection|arieg ?'?immo|van den berg|toit 2 reve|groupe|contact\w*|telephone|phone|prix|price|notaires?|taxe|tax)\b/.test(sansAccent(s))).flatMap(extraits);
+      return String((an.description_annonce || {})[langue] || "").replace(/<[^>]+>/g, " ").split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«"-])/).map((s) => s.replace(/\s+/g, " ").replace(/^[-–•*\s]+/, "").replace(/[,;:\s]+$/, "")).filter((s) => s.length >= 15 && !/€|%|@|www\.|https?:|\d[\d .]{8,}\d/i.test(s) && sansAccent(s) !== titre && !/\b(honoraires?|frais|fees?|mandats?|agences?|agency|hamilton|selection|arieg ?'?immo|van den berg|toit 2 reve|groupe|contact\w*|telephone|phone|prix|price|notaires?|taxe|tax)\b/.test(sansAccent(s))).map(couper);
+    };
+    var phrases = (bien, langue) => decoupees(bien, langue).flatMap((x) => x.debut);
+    var DET = {
+      fr: /(?<![\wÀ-ÿ])(?:une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|plusieurs|\d{1,2}(?= [a-zà-ÿ]{4})|de(?= (?:grand|beaux|belles|nombreu|vaste|magnifique|spacieu|superbe|joli|petit|large|charmant|[ée]l[ée]gant|agr[ée]able|splendide)))(?= )/gi,
+      en: /(?<!\w)(?:an?|two|three|four|five|six|seven|eight|nine|ten|several|\d{1,2}(?= [a-z]{4}))(?= )/gi
+    };
+    var DET_DEBUT = { fr: /^(?:les?|la|des|ce|cet|cette|ces) |^l['’]/i, en: /^(?:the|this|these) /i };
+    var CHANGE = { fr: /(?<![\wÀ-ÿ])(?:sans|pas|aucune?|ni|hors|possib\w*|cr[ée]er|cr[ée]ation|pr[ée]voir|projet\w*|[ée]ventuel\w*|futur\w*|proche|proximit[ée]|minutes?|min|m[èe]tres|km|kilom[èe]tres)(?![\wÀ-ÿ])/i, en: /\b(?:without|no|not|possib\w*|potential\w*|create|creating|project\w*|near|nearby|close|minutes?|metres|meters|km|miles?)\b/i };
+    var PROJET_AVANT = /cr[ée]er|cr[ée]ation|possib|projet|potenti|imagin|transform|r[ée]alis|create|creat|convert/i;
+    var legende = (morceau, avant, sujet, langue) => {
+      if (!parleDe(morceau, sujet, langue) || PROJET_AVANT.test(avant)) return null;
+      const ou = morceau.search(RE[sujet][langue].oui), d = [...morceau.slice(0, ou).matchAll(DET[langue])].map((m) => m.index).pop() ?? (DET_DEBUT[langue].test(morceau) ? 0 : -1);
+      if (d < 0 || CHANGE[langue].test(morceau.slice(0, ou)) || morceau.slice(d, ou).trim().split(/\s+/).length > 9) return null;
+      let x = morceau.slice(d);
+      if (/d['’]$/i.test(morceau.slice(0, d))) x = x.replace(/\s+(?:et|ou|ainsi que?)\s*(?:d['’]|de\s|du\s|des\s).*$/i, "");
+      if (x.split("(").length > x.split(")").length) x = x.replace(/\s*\([^)]*$/, "");
+      x = x.replace(/\s+(?:et|ou|avec|de)$/i, "").trim();
+      return entier(x, 15) && parleDe(x, sujet, langue) ? x[0].toUpperCase() + x.slice(1) : null;
     };
     var SUITE = /^(?:…|on (?:entre|arrive|acc[èe]de|d[ée]bouche|trouve) (?:alors|ensuite)|on y|celui|celle|ceux|cet|cette|ce|cela|son|sa|ses|du|de la|depuis|en face|en prolongement|au-dessus|au-dessous|[àa] (?:droite|gauche|c[ôo]t[ée])|contigu|attenant|puis|ensuite|this|these|from|to the (?:left|right)|opposite|adjoining|adjacent|next to|then|access is)(?![\wÀ-ÿ])/i;
     var PRONOM = /^(?:ils?|elles?|it|they)(?![\wÀ-ÿ])/i;
@@ -98739,8 +98779,9 @@ var require_cartes = __commonJS({
     var photosDecrites = (bien, tri, langue) => {
       const actuelles = new Set(photosATrier(bien)), parSujet = /* @__PURE__ */ new Map();
       for (const x of tri && tri.sujets || []) if (x && SUJETS[x.sujet] && actuelles.has(x.image) && !parSujet.has(x.sujet)) parSujet.set(x.sujet, x.image);
-      const ph = phrases(bien, langue), noms = Object.keys(SUJETS), nb = ph.map((p) => noms.filter((n2) => parleDe(p, n2, langue)).length);
-      const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).map((i) => [i, rang(ph[i], s, langue, nb[i])]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i]) => i)]));
+      const coupees = decoupees(bien, langue), debuts = coupees.flatMap((x) => x.debut), suites = coupees.flatMap((x) => x.suite), ph = [...debuts, ...suites.map((x) => x.x)], noms = Object.keys(SUJETS);
+      const texteDe = (i, s) => i < debuts.length ? parleDe(ph[i], s, langue) ? ph[i] : null : legende(ph[i], suites[i - debuts.length].avant, s, langue), nb = ph.map((p) => noms.filter((n2) => parleDe(p, n2, langue)).length);
+      const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => texteDe(i, s)).map((i) => [i, rang((i < debuts.length ? "" : "\u2026 ") + ph[i], s, langue, nb[i])]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i]) => i)]));
       const prise = /* @__PURE__ */ new Map();
       const placer = (s, vues) => choix.get(s).some((i) => {
         if (vues.has(i)) return false;
@@ -98754,8 +98795,8 @@ var require_cartes = __commonJS({
         if (n >= AUTRES_MAX) break;
         if (placer(s, /* @__PURE__ */ new Set())) n++;
       }
-      const texteDe = new Map([...prise].map(([i, s]) => [s, ph[i]]));
-      return [...parSujet].filter(([s]) => texteDe.has(s)).map(([s, image]) => ({ image, texte: texteDe.get(s) }));
+      const retenu = new Map([...prise].map(([i, s]) => [s, texteDe(i, s)]));
+      return [...parSujet].filter(([s]) => retenu.has(s)).map(([s, image]) => ({ image, texte: retenu.get(s) }));
     };
     var pourBot = (bien) => bien && bien.cartes && Array.isArray(bien.cartes.sujets) && bien.cartes.empreinte === empreinte(bien) ? { fr: photosDecrites(bien, bien.cartes, "fr"), en: photosDecrites(bien, bien.cartes, "en") } : null;
     var SCHEMA = { type: "object", additionalProperties: false, required: ["photos"], properties: { photos: { type: "array", items: {
@@ -99960,7 +100001,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.31.2",
+      version: "2.32.0",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
@@ -102184,7 +102225,9 @@ var require_extras = __commonJS({
           { name: "lien", label: "Ligne li\xE9e (facultatif)", type: "json", default: "{}", raw: true, help: `{"champ":"ticket","table":"ticket"} : la ligne de \xAB ticket \xBB dont l'id est dans le champ ticket, lue sous le nom liee` },
           { name: "refuser_si", label: "Refuser si (expression)", raw: true, help: "Ex. user.role_id > 1 && (!liee || liee.demandeur !== user.id). Variables : row (la ligne \xE9crite), liee, user." },
           { name: "message", label: "Message de refus", default: "\xC9criture refus\xE9e" },
-          { name: "recopier", label: "Recopier (JSON)", type: "json", default: "{}", raw: true, help: '{"demandeur":"demandeur"} : champ de la ligne \u2190 champ de la ligne li\xE9e' }
+          { name: "recopier", label: "Recopier (JSON)", type: "json", default: "{}", raw: true, help: '{"demandeur":"demandeur"} : champ de la ligne \u2190 champ de la ligne li\xE9e' },
+          { name: "dater", label: "Dater (JSON)", type: "json", default: "{}", raw: true, help: '{"cree_le":"creation","maj_le":"toujours"} : \xAB creation \xBB = \xE0 la premi\xE8re \xE9criture, si le champ est vide ; \xAB toujours \xBB = \xE0 chaque \xE9criture' },
+          { name: "defauts", label: "Valeurs de d\xE9part (JSON)", type: "json", default: "{}", raw: true, help: '{"statut":"recue"} : pos\xE9es \xE0 la cr\xE9ation si le champ est vide' }
         ],
         run: async (p, ctx, api) => {
           const { compiler } = require_garde();
@@ -102204,6 +102247,13 @@ var require_extras = __commonJS({
           const rec = typeof p.recopier === "string" ? JSON.parse(p.recopier || "{}") : p.recopier || {};
           const set_fields = {};
           if (liee) for (const [a, b] of Object.entries(rec)) set_fields[a] = liee[b];
+          const dates = typeof p.dater === "string" ? JSON.parse(p.dater || "{}") : p.dater || {};
+          const vide = (v) => v === void 0 || v === null || v === "";
+          for (const [champ, quand] of Object.entries(dates)) if (quand === "toujours" || quand === "creation" && vide(row.id) && vide(row[champ])) set_fields[champ] = /* @__PURE__ */ new Date();
+          const defauts = typeof p.defauts === "string" ? JSON.parse(p.defauts || "{}") : p.defauts || {};
+          if (vide(row.id)) {
+            for (const [champ, v] of Object.entries(defauts)) if (vide(row[champ])) set_fields[champ] = v;
+          }
           return Object.keys(set_fields).length ? { __saltcorn: true, set_fields } : { __saltcorn: true };
         }
       },
@@ -110117,7 +110167,7 @@ var require_suivi = __commonJS({
     };
     var admin3 = (req, res) => {
       if (!req.user || req.user.role_id !== 1) {
-        res.status(403).send("r\xE9serv\xE9 \xE0 l'administrateur");
+        require_core().denied(res);
         return false;
       }
       return true;

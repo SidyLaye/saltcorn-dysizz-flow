@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 2.32.0
+
+### Corrigé
+- Leads, demandes des sites d'agence : l'expéditeur `no-reply@immo-facile.com` est reconnu comme `no-reply@ac3-groupe.com`. Ces demandes étaient rangées avec les newsletters.
+- Bloc « Qui reçoit » : seules les lignes qui changent sont écrites, au lieu de tout effacer puis tout réécrire. Un enregistrement est immédiat et la liste n'est jamais vide ; les doublons et les personnes supprimées sont retirés.
+- Cartes de biens : un texte sous une photo ne commence plus au milieu d'une phrase. Sans texte juste, la photo n'est pas montrée.
+- Page réservée à l'administrateur : connexion si la session est finie, sinon une page avec un lien vers l'accueil.
+
+### Ajouté
+- Bloc « Contrôler une écriture » : `dater` (date de création, date de mise à jour) et `defauts` (valeur d'un champ vide à la création).
+
 ## 2.31.2
 
 ### Corrigé

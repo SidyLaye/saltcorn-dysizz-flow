@@ -8,7 +8,7 @@
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const COULEUR = { erreur: "#b91c1c", echec: "#b91c1c", alerte: "#b45309", a_verifier: "#b45309", a_trier: "#b45309", non_automatise: "#b45309", pret: "#15803d", envoye: "#15803d", ecrit: "#15803d", ignore: "#6b7280" };
 const quand = (d) => { try { return new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
-const admin = (req, res) => { if (!req.user || req.user.role_id !== 1) { res.status(403).send("réservé à l'administrateur"); return false; } return true; };
+const admin = (req, res) => { if (!req.user || req.user.role_id !== 1) { require("../../core").denied(res); return false; } return true; };
 const CSS = `<style>.dzs{font:14px/1.45 system-ui,sans-serif}.dzs table{width:100%;border-collapse:collapse}.dzs td,.dzs th{padding:.35rem .5rem;border-bottom:1px solid #e5e7eb;vertical-align:top;text-align:left}.dzs .st{font-weight:600}.dzs .k{display:inline-block;margin:0 .5rem .5rem 0;padding:.45rem .7rem;border:1px solid #e5e7eb;border-radius:10px}.dzs .k b{font-size:1.2rem;display:block}.dzs small{color:#6b7280}.dzs form{margin:.5rem 0 1rem}.dzs input,.dzs select{padding:.3rem .5rem}</style>`;
 
 const page = async (req, res) => {

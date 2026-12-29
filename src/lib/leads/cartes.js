@@ -34,22 +34,44 @@ const empreinte = (bien) => crypto.createHash("sha1").update(JSON.stringify([VER
 
 const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const MAX = 160;           // limite de WhatsApp sous une photo
-/* une phrase trop longue est coupée à une virgule, un point-virgule ou un deux-points : l'extrait garde les mots exacts, « … » marque la coupure */
-const extraits = (s) => {
-  if (s.length <= MAX) return [s];
-  const out = []; let cours = "";
-  for (const m of s.split(/(?<=[,;:])\s+/)) { if (cours && (cours + " " + m).length > MAX - 4) { out.push(cours); cours = m; } else cours = cours ? cours + " " + m : m; }
-  out.push(cours);
-  return out.map((x, i) => (i ? "… " : "") + x.replace(/[,;:]$/, "") + (i < out.length - 1 ? " …" : "")).filter((x) => x.length <= MAX && x.length >= 20 && x.split("(").length === x.split(")").length);
+/* une phrase trop longue est coupée à une virgule, un point-virgule ou un deux-points. Son début est gardé tel quel, « … » marque la coupure ;
+   les morceaux suivants ne sont jamais montrés tels quels (Sidy, 29/12 : « Phrase parfois coupée sous une photo oui corrige ceci » : on lisait
+   « … posée sur un beau terrain ») : voir « legende » */
+const entier = (x, min = 20) => x.length <= MAX && x.length >= min && x.split("(").length === x.split(")").length;
+const couper = (s) => {
+  if (s.length <= MAX) return { debut: [s], suite: [] };
+  const m = s.split(/(?<=[,;:])\s+/); let n = 1;
+  while (n < m.length && m.slice(0, n + 1).join(" ").length <= MAX - 4) n++;
+  return { debut: [m.slice(0, n).join(" ").replace(/[,;:]$/, "") + (n < m.length ? " …" : "")].filter((x) => entier(x)), suite: m.slice(n).map((x, i) => ({ x: x.replace(/[,;:]$/, ""), avant: m[n + i - 1] })) };
 };
 /* phrases de la description, telles quelles ; jamais une phrase qui parle de prix, d'honoraires, de l'agence ou d'un contact (slide 07),
    ni le titre redit */
-const phrases = (bien, langue) => {
+const decoupees = (bien, langue) => {
   const an = B.annonce(bien && bien.annonce) || {}, titre = sansAccent((an.titre_annonce || {})[langue]).trim();
   return String((an.description_annonce || {})[langue] || "").replace(/<[^>]+>/g, " ").split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«"-])/).map((s) => s.replace(/\s+/g, " ").replace(/^[-–•*\s]+/, "").replace(/[,;:\s]+$/, ""))
     .filter((s) => s.length >= 15 && !/€|%|@|www\.|https?:|\d[\d .]{8,}\d/i.test(s) && sansAccent(s) !== titre
       && !/\b(honoraires?|frais|fees?|mandats?|agences?|agency|hamilton|selection|arieg ?'?immo|van den berg|toit 2 reve|groupe|contact\w*|telephone|phone|prix|price|notaires?|taxe|tax)\b/.test(sansAccent(s)))
-    .flatMap(extraits);
+    .map(couper);
+};
+const phrases = (bien, langue) => decoupees(bien, langue).flatMap((x) => x.debut);
+/* suite d'une phrase trop longue : le groupe de mots qui nomme le sujet (« jouxtant une cuisine lumineuse » → « Une cuisine lumineuse »), mot pour
+   mot, avec sa majuscule. Rien si le sujet n'a pas son déterminant tout près, ou si les mots enlevés changent le sens (absence, projet, distance) */
+const DET = {
+  fr: /(?<![\wÀ-ÿ])(?:une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|plusieurs|\d{1,2}(?= [a-zà-ÿ]{4})|de(?= (?:grand|beaux|belles|nombreu|vaste|magnifique|spacieu|superbe|joli|petit|large|charmant|[ée]l[ée]gant|agr[ée]able|splendide)))(?= )/gi,
+  en: /(?<!\w)(?:an?|two|three|four|five|six|seven|eight|nine|ten|several|\d{1,2}(?= [a-z]{4}))(?= )/gi,
+};
+const DET_DEBUT = { fr: /^(?:les?|la|des|ce|cet|cette|ces) |^l['’]/i, en: /^(?:the|this|these) /i };
+const CHANGE = { fr: /(?<![\wÀ-ÿ])(?:sans|pas|aucune?|ni|hors|possib\w*|cr[ée]er|cr[ée]ation|pr[ée]voir|projet\w*|[ée]ventuel\w*|futur\w*|proche|proximit[ée]|minutes?|min|m[èe]tres|km|kilom[èe]tres)(?![\wÀ-ÿ])/i, en: /\b(?:without|no|not|possib\w*|potential\w*|create|creating|project\w*|near|nearby|close|minutes?|metres|meters|km|miles?)\b/i };
+const PROJET_AVANT = /cr[ée]er|cr[ée]ation|possib|projet|potenti|imagin|transform|r[ée]alis|create|creat|convert/i;
+const legende = (morceau, avant, sujet, langue) => {
+  if (!parleDe(morceau, sujet, langue) || PROJET_AVANT.test(avant)) return null;
+  const ou = morceau.search(RE[sujet][langue].oui), d = [...morceau.slice(0, ou).matchAll(DET[langue])].map((m) => m.index).pop() ?? (DET_DEBUT[langue].test(morceau) ? 0 : -1);
+  if (d < 0 || CHANGE[langue].test(morceau.slice(0, ou)) || morceau.slice(d, ou).trim().split(/\s+/).length > 9) return null;
+  let x = morceau.slice(d);
+  if (/d['’]$/i.test(morceau.slice(0, d))) x = x.replace(/\s+(?:et|ou|ainsi que?)\s*(?:d['’]|de\s|du\s|des\s).*$/i, "");   // « d'une terrasse et d'un cellier » : la suite de la liste ne se lit pas seule
+  if (x.split("(").length > x.split(")").length) x = x.replace(/\s*\([^)]*$/, "");
+  x = x.replace(/\s+(?:et|ou|avec|de)$/i, "").trim();
+  return entier(x, 15) && parleDe(x, sujet, langue) ? x[0].toUpperCase() + x.slice(1) : null;
 };
 
 /* une phrase qui prolonge la précédente (« On y accède… », « Du séjour, un escalier… ») se comprend mal seule sous une photo */
@@ -65,14 +87,16 @@ const rang = (p, sujet, langue, nb) => Math.min(p.slice(0, p.search(RE[sujet][la
 const photosDecrites = (bien, tri, langue) => {
   const actuelles = new Set(photosATrier(bien)), parSujet = new Map();
   for (const x of (tri && tri.sujets) || []) if (x && SUJETS[x.sujet] && actuelles.has(x.image) && !parSujet.has(x.sujet)) parSujet.set(x.sujet, x.image);
-  const ph = phrases(bien, langue), noms = Object.keys(SUJETS), nb = ph.map((p) => noms.filter((n) => parleDe(p, n, langue)).length);
-  const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => parleDe(ph[i], s, langue)).map((i) => [i, rang(ph[i], s, langue, nb[i])]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i]) => i)]));
+  /* les phrases, puis les suites de phrases trop longues, choisies après elles (rang : 12 de plus, comme avant) */
+  const coupees = decoupees(bien, langue), debuts = coupees.flatMap((x) => x.debut), suites = coupees.flatMap((x) => x.suite), ph = [...debuts, ...suites.map((x) => x.x)], noms = Object.keys(SUJETS);
+  const texteDe = (i, s) => (i < debuts.length ? (parleDe(ph[i], s, langue) ? ph[i] : null) : legende(ph[i], suites[i - debuts.length].avant, s, langue)), nb = ph.map((p) => noms.filter((n) => parleDe(p, n, langue)).length);
+  const choix = new Map([...parSujet.keys()].map((s) => [s, ph.map((p, i) => i).filter((i) => texteDe(i, s)).map((i) => [i, rang((i < debuts.length ? "" : "… ") + ph[i], s, langue, nb[i])]).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([i]) => i)]));
   const prise = new Map();   // phrase → sujet
   const placer = (s, vues) => choix.get(s).some((i) => { if (vues.has(i)) return false; vues.add(i); if (prise.has(i) && !placer(prise.get(i), vues)) return false; prise.set(i, s); return true; });
   let n = 0;
   for (const s of parSujet.keys()) { if (n >= AUTRES_MAX) break; if (placer(s, new Set())) n++; }
-  const texteDe = new Map([...prise].map(([i, s]) => [s, ph[i]]));
-  return [...parSujet].filter(([s]) => texteDe.has(s)).map(([s, image]) => ({ image, texte: texteDe.get(s) }));
+  const retenu = new Map([...prise].map(([i, s]) => [s, texteDe(i, s)]));
+  return [...parSujet].filter(([s]) => retenu.has(s)).map(([s, image]) => ({ image, texte: retenu.get(s) }));
 };
 /* ce que le bot reçoit ; null : photos pas encore triées pour ce bien (le bot montre la photo principale seule) */
 const pourBot = (bien) => (bien && bien.cartes && Array.isArray(bien.cartes.sujets) && bien.cartes.empreinte === empreinte(bien)

@@ -52,6 +52,17 @@ const { CONF, MAILS } = require("./fixtures-leads.cjs");
 
   const ac = extraire(MAILS.ac3, CONF);
   assert.strictEqual(ac.portail, "site_agence");
+  /* 13/12/2026 : les formulaires des sites d'agence partent de « no-reply@immo-facile.com » (avant : ac3-groupe.com). Rangés dans
+     « Service / newsletter », 71 vraies demandes de Sélection Habitat ont été écartées sans alerte. */
+  for (const objet of ["Demande auprès de AGENCE EXEMPLE", "Request to AGENCE EXEMPLE"]) {
+    const imf = extraire({ ...MAILS.ac3, expediteur: '"ImmoFacile" <no-reply@immo-facile.com>', objet }, CONF);
+    assert.strictEqual(imf.portail, "site_agence", objet); assert.strictEqual(imf.nature, "lead", objet);
+    assert.deepStrictEqual([imf.contact.nom, imf.contact.email, imf.contact.telephone, imf.bien.reference, imf.site_origine],
+      ["Durand", "celia.d@example.org", "+33652723071", "2289", "site_agence_exemple"], objet);
+  }
+  /* les vrais mails de service d'Immofacile restent écartés */
+  for (const [expediteur, objet] of [['"Service client" <noreply@immo-facile.com>', "Demande d'assistance AC3 [Ticket 12]"], ['"Mail Delivery System" <MAILER-DAEMON@smtpout.immo-facile.com>', "Undelivered Mail Returned to Sender"], ['"ImmoFacile" <no-reply@immo-facile.com>', "Votre facture du mois"]])
+    assert.notStrictEqual(extraire({ expediteur, objet, destinataire: "info@agence-exemple.fr", corps_texte: "Bonjour, votre dossier est en cours.", date_envoi: "2026-12-14" }, CONF).nature, "lead", objet);
   assert.strictEqual(ac.site, "agence-exemple.fr");
   assert.strictEqual(ac.site_origine, "site_agence_exemple");
   assert.deepStrictEqual([ac.contact.nom, ac.contact.prenom, ac.contact.email, ac.contact.telephone], ["Durand", "Célia", "celia.d@example.org", "+33652723071"]);

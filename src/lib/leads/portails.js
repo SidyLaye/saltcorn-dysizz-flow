@@ -11,6 +11,8 @@ const ligneApres = (L, re, n = 1) => { const i = L.findIndex((l) => re.test(l));
 const cherche = (L, re) => { for (const l of L) { const m = l.match(re); if (m) return m; } return null; };
 
 /* Chaque portail : id, nom, test(expediteur, objet), nature(objet, texte), regles(ctx) qui complète r. */
+/* objets des mails écrits par le formulaire des sites d'agence (AC3 / Immofacile) */
+const OBJET_SITE = /^\s*(demande aupr[èe]s de|request to|cr[ée]ation (de )?compte sur|account creation on)\s+\S/i;
 const PORTAILS = [
   {
     id: "leboncoin", nom: "Leboncoin", test: (d, o) => /(^|\.)leboncoin\.fr$/.test(d),
@@ -256,7 +258,9 @@ const PORTAILS = [
     },
   },
   {
-    id: "site_agence", nom: "Site d'agence (AC3)", test: (d) => /ac3-groupe\.com$/.test(d),
+    /* 13/12/2026 : les formulaires des sites partent aussi de « no-reply@immo-facile.com » ; même mail, même objet. On ne retient que
+       les objets du formulaire : le reste d'immo-facile.com (assistance, factures, retours d'envoi) garde sa règle « service ». */
+    id: "site_agence", nom: "Site d'agence (AC3)", test: (d, o) => /ac3-groupe\.com$/.test(d) || (/(^|\.)immo-facile\.com$/.test(d) && OBJET_SITE.test(String(o || ""))),
     /* création de compte sur le site : un lead seulement si le mail porte le client (e-mail ou téléphone) ET un bien */
     valider: ({ o, r }) => (/cr[ée]ation (de )?compte|account creation|account created/i.test(o)
       ? ((r.contact.email || r.contact.telephone) && (r.bien.reference || r.bien.titre || r.bien.id_crm) ? "lead" : r.contact.email || r.contact.telephone ? ((r.suspect = "création de compte sur le site, sans bien : à traiter à la main"), "lead") : "non_lead") : null),

@@ -32,8 +32,29 @@ assert.deepEqual(D(bien("Caves et local technique pour la piscine."), tri("pisci
 for (const t of ["Maison sans garage ni voisin.", "Surface de 90 m² hors dépendances.", "Possibilité de créer un garage.", "La création d'un grand garage.", "Garage : frais à prévoir.", "Garage à 9 000 €.", "Contactez l'agence pour le garage."]) assert.deepEqual(D(bien(t), tri("dependance")), [], t);
 /* phrase longue : extrait exact, coupé à une virgule, « … » à la coupure ; parenthèse coupée : refusé */
 const longue = "Au rez-de-chaussée se trouvent une entrée avec placards, un bureau donnant sur la rue, un couloir qui dessert les pièces, une cuisine aménagée de 14 m², un cellier, puis un escalier de bois menant au palier";
-const [x] = D(bien(longue + "."), tri("cuisine")); assert.ok(x.texte.length <= 160); assert.ok(longue.includes(x.texte.replace(/^… | …$/g, "")) && /cuisine/.test(x.texte), x.texte);
+const [x] = D(bien(longue + "."), tri("cuisine")); assert.ok(x.texte.length <= 160); assert.ok(longue.includes(x.texte.replace(/^… | …$/g, "")) && /cuisine/.test(x.texte), x.texte); assert.ok(!x.texte.startsWith("…"), x.texte);
 assert.ok(C.phrases(bien(longue.replace("placards,", "placards (chêne,").replace("rue,", "rue),")), "fr").every((p) => p.split("(").length === p.split(")").length));
+/* suite d'une phrase trop longue (Sidy, 29/12 : « Phrase parfois coupée sous une photo oui corrige ceci ») : jamais un texte qui commence au milieu
+   d'une phrase ; seulement le groupe de mots qui nomme le sujet, mot pour mot, avec sa majuscule. Phrases réelles du catalogue de SH */
+const DEBUT = "Située à proximité immédiate du village et de toutes ses commodités, au calme, sans aucun vis-à-vis et sans travaux à prévoir pour ses futurs occupants, cette propriété se tient là, ";
+const suite = (fin, sujet, debut = DEBUT) => D(bien(debut + fin), tri(sujet)).map((y) => y.texte);
+assert.deepEqual(suite("posée sur un beau terrain typique du Causse.", "jardin"), ["Un beau terrain typique du Causse."]);
+assert.deepEqual(suite("jouxtant une cuisine lumineuse et conviviale entièrement équipée.", "cuisine"), ["Une cuisine lumineuse et conviviale entièrement équipée."]);
+assert.deepEqual(suite("composée d'une douche à l'italienne, d'un cellier.", "bain"), ["Une douche à l'italienne"]);
+assert.deepEqual(suite("et quatre chambres dont une suite parentale avec dressing, un deuxième salon.", "chambre"), ["Quatre chambres dont une suite parentale avec dressing"]);
+assert.deepEqual(suite("exposé au sud avec piscine.", "piscine"), [], "aucun groupe de mots complet : pas de photo");
+assert.deepEqual(suite("à 10 minutes de la piscine municipale.", "piscine"), [], "une distance n'est pas une description");
+assert.deepEqual(suite("avec la possibilité de créer une piscine à débordement.", "piscine"), [], "un projet reste refusé, même coupé");
+assert.deepEqual(suite("sans toutefois disposer pour le moment d'un garage fermé pour les voitures.", "dependance"), [], "ce que le bien n'a pas reste refusé");
+assert.deepEqual(suite("d'une agréable terrasse d'environ 30 m² et d'un cellier.", "terrasse"), ["Une agréable terrasse d'environ 30 m²"], "« et d'un… » ne se lit pas seul");
+assert.deepEqual(suite("support idéal pour la création de gîtes, d'un atelier de belle taille.", "dependance"), [], "un projet annoncé juste avant");
+assert.deepEqual(suite("ses restaurants, ses terrasses animées toute l'année.", "terrasse"), [], "« ses » : celles du village, pas du bien");
+assert.deepEqual(suite("d'une salle d'eau et d'un WC indépendant.", "bain"), ["Une salle d'eau"], "court mais juste : la photo reste");
+assert.deepEqual(suite("ce vaste séjour accueille un îlot central.", "sejour"), ["Ce vaste séjour accueille un îlot central."]);
+assert.deepEqual(suite("avec un vaste séjour de 106 m² et sa cuisine équipée (plaques, four, frigo).", "sejour"), ["Un vaste séjour de 106 m² et sa cuisine équipée"], "parenthèse coupée : enlevée");
+assert.deepEqual(D(bien("", "Set just outside the village within walking distance of every shop and service, in a quiet lane without any passing traffic at all, the property stands there, with a fully equipped country kitchen."), tri("cuisine"), "en").map((y) => y.texte), ["A fully equipped country kitchen."]);
+assert.deepEqual(D(bien(DEBUT + "avec une cuisine et une salle d'eau prêtes à être personnalisées."), tri("cuisine", "bain")).length, 1, "un même morceau ne sert pas deux fois");
+assert.deepEqual(suite("avec une cuisine équipée ouverte sur le séjour. La cuisine d'origine est restée intacte.", "cuisine"), ["La cuisine d'origine est restée intacte."], "une phrase entière passe toujours avant");
 /* la réponse de l'IA : incertain, inconnu, hors liste ou en double = pas montré ; aucun texte de l'IA gardé */
 const t = C.lireTri(b, { photos: [{ photo: 1, sujet: "chambre", certain: true, texte: "Superbe !" }, { photo: 2, sujet: "cuisine", certain: false }, { photo: 3, sujet: "licorne", certain: true }, { photo: 99, sujet: "bain", certain: true }, { photo: 1, sujet: "bain", certain: true }] });
 assert.deepEqual(t.sujets, [{ image: P[1], sujet: "chambre" }]); assert.equal(C.lireTri(b, "n'importe quoi"), null); assert.equal(C.lireTri(b, { photos: [] }), null);

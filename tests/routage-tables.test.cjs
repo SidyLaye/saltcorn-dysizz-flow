@@ -36,6 +36,7 @@ const DONNEES = {
   ],
   vue_routage: [],
 };
+const ECRITURES = [];
 const table = (name) => {
   const rows = DONNEES[name];
   if (!rows) return null;
@@ -43,7 +44,8 @@ const table = (name) => {
   return {
     name, getFields: () => champs.map((n) => ({ name: n })),
     getRows: async (w = {}) => rows.filter((r) => Object.entries(w).every(([k, v]) => r[k] === v)),
-    deleteRows: async () => { rows.length = 0; }, insertRow: async (r) => { rows.push(r); },
+    deleteRows: async (w = {}) => { ECRITURES.push("-"); for (let i = rows.length - 1; i >= 0; i--) if (Object.entries(w).every(([k, v]) => rows[i][k] === v)) rows.splice(i, 1); },
+    insertRow: async (r) => { ECRITURES.push("+" + r.personne); rows.push({ ...r, id: 1000 + ECRITURES.length }); }, updateRow: async (r, id) => { ECRITURES.push("=" + r.personne); Object.assign(rows.find((x) => x.id === id), r); },
   };
 };
 const orig = Module._load;
@@ -86,6 +88,14 @@ const B = (n) => BLOCKS.find((b) => b.name === n);
   assert.deepStrictEqual([r.lignes, r.remplaces], [5, 3], "5 négociateurs, 3 remplacés aujourd'hui (mi-temps, parti, congés)");
   const e = DONNEES.vue_routage.find((x) => x.personne === 5);
   assert.ok(/congés/.test(e.detail) && /alice@ex\.org/.test(e.destinataires) && e.remplace === true, "l'explication est écrite");
+  /* une seconde passe n'écrit que ce qui a changé : la liste n'est jamais vidée, un congé s'enregistre sans attendre */
+  const passe = () => B("dzf_lead_qui_recoit").run({ routage: "tables", tables: {}, table: "vue_routage", roles: "negociateur" }, {}, { Table: { findOne: ({ name }) => table(name) } });
+  ECRITURES.length = 0; assert.strictEqual((await passe()).ecrites, 0); assert.deepStrictEqual(ECRITURES, [], "rien n'a changé : rien n'est écrit");
+  DONNEES.absence.push({ id: 9, personne: 6, debut: plus(-1), fin: plus(1), remplacant: 1, motif: "maladie", actif: true });
+  DONNEES.vue_routage.push({ ...DONNEES.vue_routage[0], id: 77 }, { id: 78, personne: 999, nom: "Partie" });
+  await passe(); assert.deepStrictEqual(ECRITURES, ["=6", "-", "-"], "la personne en congé est mise à jour ; un doublon et une personne supprimée sont retirés");
+  assert.ok(DONNEES.vue_routage.find((x) => x.personne === 6).remplace === true && DONNEES.vue_routage.length === 5);
+  DONNEES.absence.pop(); await passe(); assert.strictEqual(DONNEES.vue_routage.find((x) => x.personne === 6).remplace, false, "congé supprimé : retour à la normale");
   /* règles par agence et par groupe, priorité individuelle, groupe vide, relais vers une adresse libre */
   DONNEES.equipe.push({ id: 7, nom: "Gaël", email: "gael@ex.org", role: "negociateur", actif: true, temps: "plein", agence: 12, groupe: "Tarn" },
     { id: 8, nom: "Hana", email: "hana@ex.org", role: "negociateur", actif: true, temps: "plein", agence: 12, groupe: "Tarn", assistante: 3 },

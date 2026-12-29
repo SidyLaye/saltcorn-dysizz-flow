@@ -77,7 +77,9 @@ const donnees = [
     params: [{ name: "lien", label: "Ligne liée (facultatif)", type: "json", default: "{}", raw: true, help: '{"champ":"ticket","table":"ticket"} : la ligne de « ticket » dont l\'id est dans le champ ticket, lue sous le nom liee' },
       { name: "refuser_si", label: "Refuser si (expression)", raw: true, help: "Ex. user.role_id > 1 && (!liee || liee.demandeur !== user.id). Variables : row (la ligne écrite), liee, user." },
       { name: "message", label: "Message de refus", default: "Écriture refusée" },
-      { name: "recopier", label: "Recopier (JSON)", type: "json", default: "{}", raw: true, help: '{"demandeur":"demandeur"} : champ de la ligne ← champ de la ligne liée' }],
+      { name: "recopier", label: "Recopier (JSON)", type: "json", default: "{}", raw: true, help: '{"demandeur":"demandeur"} : champ de la ligne ← champ de la ligne liée' },
+      { name: "dater", label: "Dater (JSON)", type: "json", default: "{}", raw: true, help: '{"cree_le":"creation","maj_le":"toujours"} : « creation » = à la première écriture, si le champ est vide ; « toujours » = à chaque écriture' },
+      { name: "defauts", label: "Valeurs de départ (JSON)", type: "json", default: "{}", raw: true, help: '{"statut":"recue"} : posées à la création si le champ est vide' }],
     run: async (p, ctx, api) => {
       const { compiler } = require("../garde");
       const row = { ...ctx };
@@ -96,6 +98,11 @@ const donnees = [
       const rec = typeof p.recopier === "string" ? JSON.parse(p.recopier || "{}") : p.recopier || {};
       const set_fields = {};
       if (liee) for (const [a, b] of Object.entries(rec)) set_fields[a] = liee[b];
+      const dates = typeof p.dater === "string" ? JSON.parse(p.dater || "{}") : p.dater || {};
+      const vide = (v) => v === undefined || v === null || v === "";
+      for (const [champ, quand] of Object.entries(dates)) if (quand === "toujours" || (quand === "creation" && vide(row.id) && vide(row[champ]))) set_fields[champ] = new Date();
+      const defauts = typeof p.defauts === "string" ? JSON.parse(p.defauts || "{}") : p.defauts || {};
+      if (vide(row.id)) for (const [champ, v] of Object.entries(defauts)) if (vide(row[champ])) set_fields[champ] = v;
       return Object.keys(set_fields).length ? { __saltcorn: true, set_fields } : { __saltcorn: true };
     },
   },

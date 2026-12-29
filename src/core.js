@@ -5,7 +5,14 @@ const PLUGIN = "dysizz-flow";
 const VERSION = typeof __DZF_VERSION__ !== "undefined" ? __DZF_VERSION__ : "dev";
 const isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-const denied = (res) => res.status(403).send("Réservé aux administrateurs");
+/* page d'administration ouverte par quelqu'un d'autre : session finie → connexion (puis retour ici) ; sinon une vraie page, avec un lien pour repartir */
+const denied = (res) => {
+  const req = res.req || {};
+  const pageVoulue = req.method === "GET" && !req.xhr && /text\/html/.test(String((req.headers || {}).accept || ""));
+  if (pageVoulue && !(req.user && req.user.id)) return res.redirect("/auth/login?dest=" + encodeURIComponent(req.originalUrl || "/"));
+  if (pageVoulue && typeof res.sendWrap === "function") return res.status(403).sendWrap("Page réservée", { above: [{ type: "blank", isHTML: true, contents: '<div style="max-width:560px;margin:12vh auto;text-align:center"><h1 style="font-size:1.4rem">Cette page est réservée à l’administrateur</h1><p><a href="/">Retour à l’accueil</a></p></div>' }] });
+  return res.status(403).send("Réservé aux administrateurs");
+};
 /* empreinte courte et stable d'un objet (pour savoir si tu as modifié une vue) */
 const stable = (v) => (Array.isArray(v) ? `[${v.map(stable).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().filter((k) => k !== "rndid").map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}` : JSON.stringify(v));
 const hash = (v) => {
