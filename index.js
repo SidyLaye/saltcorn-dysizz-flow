@@ -1,4 +1,4 @@
-/* dysizz-flow 2.33.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.33.1 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.33.0" : "dev";
+    var VERSION2 = true ? "2.33.1" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -92584,7 +92584,7 @@ var require_fiche = __commonJS({
     };
     var INDEX = /* @__PURE__ */ new Map();
     for (const [champ, l] of Object.entries(LIBELLES)) for (const x of l) INDEX.set(x, champ);
-    var INLINE = /(?<!code|n°|num[ée]ro|identifiant|id|espace)\s(?=(?:client|customer|email|e-mail|t[ée]l[ée]phone|phone|nego|n[ée]go|pour l'agence|for the real estate|message du client|customer message)\s*:)/gi;
+    var INLINE = /(?<!code|n°|num[ée]ro|identifiant|id|espace|message du)\s(?=(?:client|customer|email|e-mail|t[ée]l[ée]phone|phone|nego|n[ée]go|pour l'agence|for the real estate|message du client|customer message)\s*:)/gi;
     var nettoyerLigne = (l) => String(l).replace(/^[\s•*·#>|-]+/, "").replace(/[\s*|]+$/, "").replace(/^\*(.+?)\*\s*:/, "$1:").trim();
     var libelle = (brut, extra) => {
       const k = cle(String(brut).replace(/\(s\)/g, ""));
@@ -92657,7 +92657,7 @@ var require_portails = __commonJS({
   "src/lib/leads/portails.js"(exports2, module2) {
     "use strict";
     var V = require_valeurs();
-    var { bloc } = require_fiche();
+    var { bloc, nettoyerLigne } = require_fiche();
     var { cle } = require_texte();
     var dom = (s) => {
       const t = String(s || "");
@@ -93098,11 +93098,12 @@ var require_portails = __commonJS({
           }
           const nego = texte.match(/(?:nego|pour l'agence|for the real estate)\s*:\s*([^\n]+?)(?:\s+(?:client|customer)\s*:|$)/im);
           if (nego && nego[1].trim()) r.agence_nommee = nego[1].trim();
-          const i = L.findIndex((l) => /^(message du client|customer message)\s*:?$/i.test(l));
-          if (i >= 0) {
-            const msg = bloc(L, i + 1).replace(/^(properties|biens?)$/im, "");
-            const fl = texte.match(/->\s*([\s\S]*?)\n(?:properties|biens?)\n/i);
-            r.message = (fl ? fl[1] : msg).trim();
+          const mc = texte.match(/(?:message du client|customer message)[^\S\n]*:([\s\S]*)$/i);
+          if (mc) {
+            const fl = /^\s*(?:properties|biens?)[^\S\n]*\n/i.test(mc[1]) && mc[1].match(/\n[^\S\n]*->([\s\S]*)$/);
+            const suite = "\n" + (fl ? fl[1] : mc[1]);
+            const fin = suite.search(/\n[^\S\n]*(?:(?:properties|biens?)[^\S\n]*(?:\n|$)|(?:properties|biens?)[^\n]*\(r[ée]f[ée]rence\s*:|\[(?:nous contacter|contact us)\])/i);
+            r.message = (fin >= 0 ? suite.slice(0, fin) : suite).split("\n").map(nettoyerLigne).filter(Boolean).join("\n");
           }
           const d = texte.match(/délai du projet\s*:\s*(.+)/i);
           if (d) r.delai = d[1].trim();
@@ -100001,7 +100002,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.33.0",
+      version: "2.33.1",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",

@@ -3,7 +3,7 @@
    Les règles communes (fiche « Libellé : valeur ») sont dans fiche.js. */
 "use strict";
 const V = require("./valeurs");
-const { bloc } = require("./fiche");
+const { bloc, nettoyerLigne } = require("./fiche");
 const { cle } = require("./texte");
 
 const dom = (s) => { const t = String(s || ""); const m = t.match(/<[^>]*@([\w.-]+)>/) || t.match(/@([\w.-]+)/); return m ? m[1].toLowerCase() : ""; };
@@ -283,11 +283,14 @@ const PORTAILS = [
       /* surface lue dans le titre : ce peut être celle d'une terrasse, d'un terrain ou d'une grange (contrôle du 29/12) */
       if (b) { const f = V.faitsTitre(b[1]); if (f.surface && !r.bien.surface) r.bien.surface_titre = true; r.bien.titre = b[1]; Object.assign(r.bien, { ...f, ...r.bien }); const v = b[1].match(/(?:^|\s)à\s+([\wÀ-ÿ' -]+)$/i); if (v && !r.bien.ville) r.bien.ville = v[1]; }
       const nego = texte.match(/(?:nego|pour l'agence|for the real estate)\s*:\s*([^\n]+?)(?:\s+(?:client|customer)\s*:|$)/im); if (nego && nego[1].trim()) r.agence_nommee = nego[1].trim();
-      const i = L.findIndex((l) => /^(message du client|customer message)\s*:?$/i.test(l));
-      if (i >= 0) {
-        const msg = bloc(L, i + 1).replace(/^(properties|biens?)$/im, "");
-        const fl = texte.match(/->\s*([\s\S]*?)\n(?:properties|biens?)\n/i);
-        r.message = (fl ? fl[1] : msg).trim();
+      /* Le message est entre son libellé et le bien. Deux mises en page : « message, puis Biens titre (reference : …) »,
+         ou « :Biens, titre, date, -> message, puis Biens ». Lu dans le texte : ses mots (« Bien à vous », « Téléphone : ») ne le coupent pas. */
+      const mc = texte.match(/(?:message du client|customer message)[^\S\n]*:([\s\S]*)$/i);
+      if (mc) {
+        const fl = /^\s*(?:properties|biens?)[^\S\n]*\n/i.test(mc[1]) && mc[1].match(/\n[^\S\n]*->([\s\S]*)$/);
+        const suite = "\n" + (fl ? fl[1] : mc[1]);
+        const fin = suite.search(/\n[^\S\n]*(?:(?:properties|biens?)[^\S\n]*(?:\n|$)|(?:properties|biens?)[^\n]*\(r[ée]f[ée]rence\s*:|\[(?:nous contacter|contact us)\])/i);
+        r.message = (fin >= 0 ? suite.slice(0, fin) : suite).split("\n").map(nettoyerLigne).filter(Boolean).join("\n");
       }
       const d = texte.match(/délai du projet\s*:\s*(.+)/i); if (d) r.delai = d[1].trim();
       /* l'agence dont le site a reçu la demande (« Demande auprès de SELECTION HABITAT », « Request to … ») : c'est elle la source, pas AC3 */

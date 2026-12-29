@@ -40,8 +40,9 @@ const LIBELLES = {
 const INDEX = new Map();
 for (const [champ, l] of Object.entries(LIBELLES)) for (const x of l) INDEX.set(x, champ);
 
-/* Libellés sûrs pour découper une ligne qui contient plusieurs « Libellé : valeur ». */
-const INLINE = /(?<!code|n°|num[ée]ro|identifiant|id|espace)\s(?=(?:client|customer|email|e-mail|t[ée]l[ée]phone|phone|nego|n[ée]go|pour l'agence|for the real estate|message du client|customer message)\s*:)/gi;
+/* Libellés sûrs pour découper une ligne qui contient plusieurs « Libellé : valeur ».
+   « Message du client : » est un seul libellé : jamais coupé avant « client : » (29/12). */
+const INLINE = /(?<!code|n°|num[ée]ro|identifiant|id|espace|message du)\s(?=(?:client|customer|email|e-mail|t[ée]l[ée]phone|phone|nego|n[ée]go|pour l'agence|for the real estate|message du client|customer message)\s*:)/gi;
 
 const nettoyerLigne = (l) => String(l).replace(/^[\s•*·#>|-]+/, "").replace(/[\s*|]+$/, "").replace(/^\*(.+?)\*\s*:/, "$1:").trim();
 

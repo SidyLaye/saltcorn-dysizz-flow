@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 2.33.1
+
+### Corrigé
+- Leads, demandes des sites d'agence : le message du client est lu dans les demandes en français (« Message du client : » était coupé en deux avant « client : », et le message restait vide). En anglais, le message ne contient plus le titre du bien ni la date, et n'est plus coupé par « Bien à vous » ou « Téléphone : ». Contact, bien et nature de la demande : inchangés.
+
 ## 2.33.0
 
 ### Ajouté
