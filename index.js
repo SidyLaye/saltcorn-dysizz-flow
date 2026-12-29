@@ -1,4 +1,4 @@
-/* dysizz-flow 2.32.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.33.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.32.0" : "dev";
+    var VERSION2 = true ? "2.33.0" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -100001,7 +100001,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.32.0",
+      version: "2.33.0",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
@@ -110232,6 +110232,142 @@ ${prov ? `<h2>Valeurs lues et leur origine</h2><table><tr><th>Champ</th><th>Vale
   }
 });
 
+// src/liaison.js
+var require_liaison = __commonJS({
+  "src/liaison.js"(exports2, module2) {
+    "use strict";
+    var CONTRAT = 1;
+    var SECRET = "LIAISON_JETON";
+    var PAR_MINUTE = 240;
+    var JOUR = 864e5;
+    var erreur = (statut, message) => Object.assign(new Error(message), { statut });
+    var entier = (x) => {
+      const n = Number(x);
+      return x !== null && x !== void 0 && x !== "" && Number.isSafeInteger(n) && n > 0 ? n : null;
+    };
+    var entiers = (x, nom) => {
+      const l = String(x).split(",").map((s) => s.trim()).filter(Boolean), n = l.map(entier);
+      if (!n.length || n.length > 2e3 || n.some((v) => !v)) throw erreur(400, `\xAB ${nom} \xBB : num\xE9ros s\xE9par\xE9s par des virgules`);
+      return n;
+    };
+    var date = (x, nom) => {
+      const d = new Date(String(x));
+      if (!/^\d{4}-\d{2}-\d{2}/.test(String(x)) || isNaN(d)) throw erreur(400, `\xAB ${nom} \xBB : date AAAA-MM-JJ`);
+      return d;
+    };
+    var propre = (x, max) => {
+      const s = String(x == null ? "" : x).replace(/\s+/g, " ").trim().slice(0, max);
+      return s || null;
+    };
+    var CLE = (c) => `upper(btrim(regexp_replace(${c}, '\\s+', ' ', 'g')))`;
+    var LEADS = (S) => `select v.lead, v.recu, v.nego, v.origine, v.canal, v.bien, v.bien_ref, v.type_bien, v.ville, v.customer_id, coalesce(
+      (select a.agency_id from "${S}".agence a where a.agency_id = v.agence limit 1),
+      (select a.agency_id from "${S}".agence a where a.agency_id is not null and ${CLE("v.agence_stat")} <> '' and ${CLE("v.agence_stat")} in (${CLE("a.nom")}, ${CLE("a.enseigne")}) order by a.id desc limit 1)) as agence_id
+    from "${S}".vue_lead v where v.stat and v.statut = 'pret' and v.lead is not null and v.recu is not null`;
+    var sourceDe = (x) => [x.origine, x.canal].map((s) => propre(s, 80)).find((s) => s && !/@/.test(s)) || null;
+    var resume = (x) => ({
+      id: Number(x.lead),
+      recu: new Date(x.recu).toISOString(),
+      agence_id: entier(x.agence_id),
+      nego_id: entier(x.nego),
+      source: sourceDe(x),
+      bien: entier(x.bien),
+      reference: propre(x.bien_ref, 60),
+      type: propre(x.type_bien, 60),
+      ville: propre(x.ville, 120),
+      contact: entier(x.customer_id)
+    });
+    var ANNONCES = /^https:\/\/(?:www\.leboncoin\.fr\/(?:ad|vi)\/[^\s"'<>]+|www\.rightmove\.co\.uk\/properties\/\d+|www\.idealista\.fr\/\d+|www\.bienici\.com\/annonce\/[^\s"'<>]+|www\.seloger\.com\/annonces\/[^\s"'<>]+)/i;
+    var annonceDe = (html) => {
+      for (const m of String(html || "").matchAll(/href\s*=\s*["']([^"']+)["']/gi)) {
+        const u = m[1].replace(/&amp;/gi, "&").trim(), t = ANNONCES.exec(u);
+        if (t) return t[0].split(/[?#]/)[0];
+      }
+      return null;
+    };
+    var texteDe = (t) => String(t || "").replace(/\r/g, "").replace(/[\u200b-\u200f\u00ad\ufeff\u034f]/g, "").split("\n").map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 12e3);
+    var perimetre = (q) => {
+      if (String(q.tout || "") === "1") return () => true;
+      if (q.agences == null && q.negos == null) throw erreur(400, "p\xE9rim\xE8tre manquant : tout=1, agences=\u2026 ou negos=\u2026");
+      const agences = q.agences == null ? null : entiers(q.agences, "agences"), negos = q.negos == null ? null : entiers(q.negos, "negos");
+      return (x) => (!agences || agences.includes(x.agence_id)) && (!negos || negos.includes(x.nego_id));
+    };
+    var SUJETS = {
+      /* leads d'une période : de quoi compter et relier, aucun nom ni coordonnée ; « contact » est le numéro de la fiche dans le CRM */
+      leads: async ({ q, lire, S }) => {
+        const depuis = q.depuis ? date(q.depuis, "depuis") : new Date(Date.now() - 3 * JOUR), jusqua = q.jusqua ? date(q.jusqua, "jusqua") : null;
+        const l = await lire(`${LEADS(S)} and v.recu >= $1 ${jusqua ? "and v.recu < $2" : ""} order by v.recu, v.lead`, jusqua ? [depuis, jusqua] : [depuis]);
+        return l.map(resume);
+      },
+      /* un lead en détail, seulement dans le périmètre donné ; à qui il a été envoyé n'est pas donné */
+      lead: async ({ q, lire, S }) => {
+        const id = entier(q.id), dedans = perimetre(q);
+        if (!id) throw erreur(400, "\xAB id \xBB : num\xE9ro du lead");
+        const [x] = await lire(`${LEADS(S)} and v.lead = $1`, [id]);
+        if (!x || !dedans(resume(x))) throw erreur(404, "introuvable");
+        const [v] = await lire(`select v.nom, v.mel, v.tel, v.msg, v.bien_ref, v.type_bien, v.ville, v.cp, v.prix, v.surface, v.pieces, v.photo, v.agence_nom, v.nego_nom, m.objet, m.corps_texte, m.corps_html
+      from "${S}".vue_lead v left join "${S}".ld_mails m on m.id = v.email_brut where v.lead = $1 limit 1`, [id]);
+        const nombre = (n) => n == null || n === "" || !Number.isFinite(Number(n)) || Number(n) <= 0 ? null : Number(n);
+        return {
+          ...resume(x),
+          agence: propre(v.agence_nom, 120),
+          negociateur: propre(v.nego_nom, 120),
+          personne: { nom: propre(v.nom, 160), email: propre(v.mel, 200), telephone: propre(v.tel, 60) },
+          annonce: {
+            reference: propre(v.bien_ref, 60),
+            type: propre(v.type_bien, 60),
+            ville: propre(v.ville, 120),
+            code_postal: propre(v.cp, 12),
+            prix: nombre(v.prix),
+            surface: nombre(v.surface),
+            pieces: nombre(v.pieces),
+            photo: /^https:\/\//.test(String(v.photo || "")) ? String(v.photo).slice(0, 500) : null,
+            lien: annonceDe(v.corps_html)
+          },
+          message: texteDe(v.msg) || null,
+          mail: { objet: propre(v.objet, 300), texte: texteDe(v.corps_texte) || null }
+        };
+      }
+    };
+    var repondre = (res, statut, corps) => {
+      res.status(statut);
+      res.setHeader("Cache-Control", "no-store");
+      res.json(corps);
+    };
+    var adresse = (req) => String(req.ip || req.socket && req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+    var COMPTE = /* @__PURE__ */ new Map();
+    var tropVite = (cle, t = Date.now()) => {
+      const m = Math.floor(t / 6e4), c = COMPTE.get(cle);
+      if (COMPTE.size > 2e3) COMPTE.clear();
+      if (!c || c.m !== m) {
+        COMPTE.set(cle, { m, n: 1 });
+        return false;
+      }
+      return ++c.n > PAR_MINUTE;
+    };
+    var traiter = async (req, res) => {
+      try {
+        if (tropVite(adresse(req))) {
+          res.setHeader("Retry-After", "60");
+          return repondre(res, 429, { erreur: "trop de requ\xEAtes" });
+        }
+        const recu = String((req.headers || {}).authorization || "").replace(/^Bearer\s+/i, "");
+        if (!recu || !await require_api().secretEgal(SECRET, recu)) return repondre(res, 401, { erreur: "jeton invalide" });
+        const nom = String(req.params && req.params.sujet || "");
+        if (!Object.hasOwn(SUJETS, nom)) return repondre(res, 404, { erreur: "sujet inconnu", sujets: Object.keys(SUJETS) });
+        const db = require("@saltcorn/data/db"), S = String(db.getTenantSchema()).replace(/"/g, "");
+        const donnees = await SUJETS[nom]({ q: req.query || {}, S, lire: async (sql, p) => (await db.query(sql, p)).rows });
+        return repondre(res, 200, { contrat: CONTRAT, sujet: nom, lu_le: (/* @__PURE__ */ new Date()).toISOString(), donnees });
+      } catch (e) {
+        if (e && e.statut) return repondre(res, e.statut, { erreur: e.message });
+        console.error("liaison :", e && e.message);
+        return repondre(res, 500, { erreur: "erreur interne" });
+      }
+    };
+    module2.exports = { traiter, SUJETS, CONTRAT, annonceDe, texteDe, sourceDe, tropVite };
+  }
+});
+
 // src/index.js
 var { PLUGIN, VERSION } = require_core();
 var { toAction } = require_engine();
@@ -110341,6 +110477,8 @@ module.exports = {
     { url: "/dzf/api/", method: "post", noCsrf: true, callback: (req, res) => res.status(404).json({ erreur: "introuvable" }) },
     { url: "/dzf/api/:nom", method: "post", noCsrf: true, callback: expose.handle },
     { url: "/dzf/api/:nom", method: "get", callback: expose.handle },
+    /* liaison avec les autres outils (tableau de pilotage…) : lecture seule, jeton exigé, registre des sujets dans src/liaison.js */
+    { url: "/dzf/liaison/:sujet", method: "get", callback: (req, res) => require_liaison().traiter(req, res) },
     { url: "/dysizz-flow/journal", method: "get", callback: withAssets(admin.journalPage) },
     { url: "/dysizz-flow/journal/vider", method: "post", callback: admin.purge },
     { url: "/dysizz-flow/a/:ver/:file", method: "get", callback: serveAsset }

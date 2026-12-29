@@ -99,6 +99,8 @@ module.exports = {
     { url: "/dzf/api/", method: "post", noCsrf: true, callback: (req, res) => res.status(404).json({ erreur: "introuvable" }) },
     { url: "/dzf/api/:nom", method: "post", noCsrf: true, callback: expose.handle },
     { url: "/dzf/api/:nom", method: "get", callback: expose.handle },
+    /* liaison avec les autres outils (tableau de pilotage…) : lecture seule, jeton exigé, registre des sujets dans src/liaison.js */
+    { url: "/dzf/liaison/:sujet", method: "get", callback: (req, res) => require("./liaison").traiter(req, res) },
     { url: "/dysizz-flow/journal", method: "get", callback: withAssets(admin.journalPage) },
     { url: "/dysizz-flow/journal/vider", method: "post", callback: admin.purge },
     { url: "/dysizz-flow/a/:ver/:file", method: "get", callback: serveAsset },

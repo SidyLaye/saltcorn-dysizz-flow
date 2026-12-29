@@ -6,7 +6,8 @@
 ## Stack
 - Plugin Saltcorn **1.6.2**, Node ≥ 18. 201 blocs (`src/blocks/`), moteur `src/engine.js`,
   coffre `src/vault.js` (AES-256-GCM, clé `DZF_CLE_COFFRE`), points d'API `src/expose.js`
-  (`/dzf/api/<nom>`), écouteurs IMAP `src/ecouteurs.js`, Redis optionnel (`REDIS_URL`).
+  (`/dzf/api/<nom>`), liaison en lecture seule avec les autres outils `src/liaison.js`
+  (`/dzf/liaison/<sujet>`, une demande = un sujet), écouteurs IMAP `src/ecouteurs.js`, Redis optionnel (`REDIS_URL`).
 - Créer un bloc : `docs/CREER-UN-BLOC.md`.
 
 ## Commandes

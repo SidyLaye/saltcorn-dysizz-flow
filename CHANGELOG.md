@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 2.33.0
+
+### Ajouté
+- Liaison avec les autres outils (tableau de pilotage…) : `GET /dzf/liaison/<sujet>`, lecture seule, jeton `LIAISON_JETON` (environnement ou coffre), réponse versionnée. Sujets : `leads` (de quoi compter, sans nom ni coordonnée) et `lead` (le détail d'un lead, seulement dans le périmètre donné ; hors périmètre : 404). Une nouvelle demande est un sujet de plus dans `src/liaison.js`.
+
 ## 2.32.0
 
 ### Corrigé
