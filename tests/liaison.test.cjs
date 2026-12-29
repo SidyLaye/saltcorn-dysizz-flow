@@ -44,23 +44,26 @@ test("leads : date illisible refusée, trois jours par défaut", async () => {
   await appel("leads");
   assert.ok(Math.abs(Date.now() - 3 * 864e5 - requetes.at(-1).p[0]) < 5000);
 });
-test("un lead : seulement dans le périmètre donné", async () => {
-  for (const q of [{ tout: "1" }, { agences: "4009,4001" }, { negos: "7001" }, { agences: "4001", negos: "7001" }]) assert.equal((await appel("lead", { id: "101", ...q })).code, 200, JSON.stringify(q));
-  for (const q of [{ agences: "4002" }, { negos: "7002" }, { agences: "4001", negos: "7002" }]) { const r = await appel("lead", { id: "101", ...q }); assert.equal(r.code, 404, JSON.stringify(q)); assert.deepEqual(r.corps, { erreur: "introuvable" }); }
-  for (const q of [{}, { tout: "0" }, { agences: "" }, { agences: "1 or 1=1" }, { negos: "-1" }]) assert.equal((await appel("lead", { id: "101", ...q })).code, 400, JSON.stringify(q));
-  assert.equal((await appel("lead", { id: "999", tout: "1" })).code, 404); assert.equal((await appel("lead", { id: "x", tout: "1" })).code, 400);
-  assert.ok(!requetes.some((x) => /left join/.test(x.sql) && x.p[0] !== 101), "les détails d'un lead refusé ne sont pas lus");
-});
-test("un lead : texte lisible, lien de l'annonce sans suivi, destinataires absents", async () => {
-  const d = (await appel("lead", { id: "101", tout: "1" })).corps.donnees;
-  assert.deepEqual(d.personne, { nom: "Célia Durand", email: "celia.d@example.org", telephone: "+33600000000" });
-  assert.equal(d.message, "Bonjour,\n\nest-ce libre ?"); assert.equal(d.mail.texte, "Bonjour,\n\nPrénom : Célia");
-  assert.equal(d.annonce.lien, "https://www.leboncoin.fr/ad/ventes_immobilieres/123"); assert.equal(d.annonce.photo, null); assert.equal(d.annonce.surface, 128.5);
-  assert.ok(!/destinataire|secretaire/i.test(JSON.stringify(d)));
-  for (const x of ["javascript:alert(1)", "https://www.leboncoin.fr.exemple.fr/ad/1", "https://www.leboncoin.fr/compte/pro"]) assert.equal(L.annonceDe(`<a href="${x}">x</a>`), null, x);
+test("entrée : le module d'écrans prépare l'adresse, avec le périmètre donné et rien d'autre", async () => {
+  const E = Symbol.for("dysizz-ui.espace"); let recu = null;
+  assert.equal((await appel("entree", { tout: "1", profil: "reseau" })).code, 503, "module d'écrans absent");
+  globalThis[E] = { ouvrir: async (x) => { recu = x; return { adresse: "/dysizz/espace/entrer?j=abc", secret: "x" }; } };
+  const r = await appel("entree", { negos: "7001", profil: "nego", nom: "  Paul \n Exemple " });
+  assert.equal(r.code, 200); assert.deepEqual(r.corps.donnees, { adresse: "/dysizz/espace/entrer?j=abc" });
+  assert.deepEqual(recu, { portee: { par: { negos: [7001] } }, profil: "nego", nom: "Paul Exemple" });
+  await appel("entree", { agences: "4001, 4002", negos: "7001", profil: "agence" });
+  assert.deepEqual(recu, { portee: { par: { agences: [4001, 4002], negos: [7001] } }, profil: "agence", nom: null });
+  await appel("entree", { tout: "1", profil: "reseau" }); assert.deepEqual(recu.portee, { tout: true });
+  recu = null;
+  for (const q of [{}, { tout: "0" }, { tout: "" }, { agences: "" }, { negos: "" }, { agences: "4001", negos: "" }, { agences: "1 or 1=1" }, { negos: "-1" }]) assert.equal((await appel("entree", { profil: "nego", ...q })).code, 400, JSON.stringify(q));
+  assert.equal((await appel("entree", { tout: "1", profil: "reseau" }, { auth: "Bearer faux" })).code, 401);
+  assert.equal(recu, null, "un périmètre vide ou illisible n'arrive jamais au module d'écrans");
+  globalThis[E] = { ouvrir: async () => { throw Object.assign(new Error("l'espace n'est pas réglé"), { code: 503 }); } };
+  const p = await appel("entree", { tout: "1", profil: "reseau" }); assert.equal(p.code, 503); assert.deepEqual(p.corps, { erreur: "l'espace n'est pas réglé" });
+  delete globalThis[E]; assert.equal(requetes.length, 0, "aucune lecture de la base");
 });
 test("sujet inconnu, panne de la base et débit", async () => {
-  const r = await appel("mots-de-passe"); assert.equal(r.code, 404); assert.deepEqual(r.corps.sujets, ["leads", "lead"]);
+  const r = await appel("mots-de-passe"); assert.equal(r.code, 404); assert.deepEqual(r.corps.sujets, ["leads", "entree"]);
   assert.equal((await appel("constructor")).code, 404);
   panne = new Error("relation secrete absente"); const p = await appel("leads"); assert.equal(p.code, 500); assert.deepEqual(p.corps, { erreur: "erreur interne" }); panne = null;
   let dernier; for (let i = 0; i < 241; i++) dernier = (await appel("leads", {}, { auth: null, de: "192.0.2.9" })).code;

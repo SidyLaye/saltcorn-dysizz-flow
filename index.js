@@ -1,4 +1,4 @@
-/* dysizz-flow 2.33.1 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.34.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.33.1" : "dev";
+    var VERSION2 = true ? "2.34.0" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -100002,7 +100002,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.33.1",
+      version: "2.34.0",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
@@ -110278,20 +110278,11 @@ var require_liaison = __commonJS({
       ville: propre(x.ville, 120),
       contact: entier(x.customer_id)
     });
-    var ANNONCES = /^https:\/\/(?:www\.leboncoin\.fr\/(?:ad|vi)\/[^\s"'<>]+|www\.rightmove\.co\.uk\/properties\/\d+|www\.idealista\.fr\/\d+|www\.bienici\.com\/annonce\/[^\s"'<>]+|www\.seloger\.com\/annonces\/[^\s"'<>]+)/i;
-    var annonceDe = (html) => {
-      for (const m of String(html || "").matchAll(/href\s*=\s*["']([^"']+)["']/gi)) {
-        const u = m[1].replace(/&amp;/gi, "&").trim(), t = ANNONCES.exec(u);
-        if (t) return t[0].split(/[?#]/)[0];
-      }
-      return null;
-    };
-    var texteDe = (t) => String(t || "").replace(/\r/g, "").replace(/[\u200b-\u200f\u00ad\ufeff\u034f]/g, "").split("\n").map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 12e3);
-    var perimetre = (q) => {
-      if (String(q.tout || "") === "1") return () => true;
-      if (q.agences == null && q.negos == null) throw erreur(400, "p\xE9rim\xE8tre manquant : tout=1, agences=\u2026 ou negos=\u2026");
-      const agences = q.agences == null ? null : entiers(q.agences, "agences"), negos = q.negos == null ? null : entiers(q.negos, "negos");
-      return (x) => (!agences || agences.includes(x.agence_id)) && (!negos || negos.includes(x.nego_id));
+    var portee = (q) => {
+      if (String(q.tout || "") === "1") return { tout: true };
+      const par = Object.fromEntries(["agences", "negos"].filter((k) => q[k] != null).map((k) => [k, entiers(q[k], k)]));
+      if (!Object.keys(par).length) throw erreur(400, "p\xE9rim\xE8tre manquant : tout=1, agences=\u2026 ou negos=\u2026");
+      return { par };
     };
     var SUJETS = {
       /* leads d'une période : de quoi compter et relier, aucun nom ni coordonnée ; « contact » est le numéro de la fiche dans le CRM */
@@ -110300,34 +110291,16 @@ var require_liaison = __commonJS({
         const l = await lire(`${LEADS(S)} and v.recu >= $1 ${jusqua ? "and v.recu < $2" : ""} order by v.recu, v.lead`, jusqua ? [depuis, jusqua] : [depuis]);
         return l.map(resume);
       },
-      /* un lead en détail, seulement dans le périmètre donné ; à qui il a été envoyé n'est pas donné */
-      lead: async ({ q, lire, S }) => {
-        const id = entier(q.id), dedans = perimetre(q);
-        if (!id) throw erreur(400, "\xAB id \xBB : num\xE9ro du lead");
-        const [x] = await lire(`${LEADS(S)} and v.lead = $1`, [id]);
-        if (!x || !dedans(resume(x))) throw erreur(404, "introuvable");
-        const [v] = await lire(`select v.nom, v.mel, v.tel, v.msg, v.bien_ref, v.type_bien, v.ville, v.cp, v.prix, v.surface, v.pieces, v.photo, v.agence_nom, v.nego_nom, m.objet, m.corps_texte, m.corps_html
-      from "${S}".vue_lead v left join "${S}".ld_mails m on m.id = v.email_brut where v.lead = $1 limit 1`, [id]);
-        const nombre = (n) => n == null || n === "" || !Number.isFinite(Number(n)) || Number(n) <= 0 ? null : Number(n);
-        return {
-          ...resume(x),
-          agence: propre(v.agence_nom, 120),
-          negociateur: propre(v.nego_nom, 120),
-          personne: { nom: propre(v.nom, 160), email: propre(v.mel, 200), telephone: propre(v.tel, 60) },
-          annonce: {
-            reference: propre(v.bien_ref, 60),
-            type: propre(v.type_bien, 60),
-            ville: propre(v.ville, 120),
-            code_postal: propre(v.cp, 12),
-            prix: nombre(v.prix),
-            surface: nombre(v.surface),
-            pieces: nombre(v.pieces),
-            photo: /^https:\/\//.test(String(v.photo || "")) ? String(v.photo).slice(0, 500) : null,
-            lien: annonceDe(v.corps_html)
-          },
-          message: texteDe(v.msg) || null,
-          mail: { objet: propre(v.objet, 300), texte: texteDe(v.corps_texte) || null }
-        };
+      /* ouvrir les écrans de l'application à une personne de l'autre outil, limités à son périmètre : rend l'adresse à ouvrir dans la minute.
+         Le module d'écrans (dysizz-ui, src/espace.js) signe l'adresse et applique la limite */
+      entree: async ({ q }) => {
+        const p = portee(q), ecrans = globalThis[Symbol.for("dysizz-ui.espace")];
+        if (!ecrans) throw erreur(503, "module d'\xE9crans absent");
+        try {
+          return { adresse: (await ecrans.ouvrir({ portee: p, profil: propre(q.profil, 30), nom: propre(q.nom, 80) })).adresse };
+        } catch (e) {
+          throw [400, 503].includes(e.code) ? erreur(e.code, e.message) : e;
+        }
       }
     };
     var repondre = (res, statut, corps) => {
@@ -110365,7 +110338,7 @@ var require_liaison = __commonJS({
         return repondre(res, 500, { erreur: "erreur interne" });
       }
     };
-    module2.exports = { traiter, SUJETS, CONTRAT, annonceDe, texteDe, sourceDe, tropVite };
+    module2.exports = { traiter, SUJETS, CONTRAT, sourceDe, tropVite };
   }
 });
 

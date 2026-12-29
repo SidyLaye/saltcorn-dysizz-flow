@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 2.34.0
+
+### Ajouté
+- Liaison, sujet `entree` : donne l'adresse qui ouvre les écrans de l'application à une personne de l'autre outil, limités à son périmètre (`tout=1`, ou `agences=…` et / ou `negos=…`, avec `profil` et `nom`). Demande dysizz-ui 3.17.0 et son réglage « espace ».
+
+### Retiré
+- Liaison, sujet `lead` (le détail d'une demande) : remplacé par ces écrans. Le sujet `leads` (compter) ne change pas.
+
 ## 2.33.1
 
 ### Corrigé
