@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 2.31.2
+
+### Corrigé
+- Leads, demandes du site de l'agence : la surface lue dans le titre (terrasse, terrain, grange) ne rejette plus un bien trouvé par sa référence exacte ; l'écart est signalé. Une surface écrite à sa place dans le mail, un prix ou une référence raccourcie sont contrôlés comme avant.
+- Leads, contrôle de lecture : un prix écrit à l'anglaise (« 296,000 € ») est reconnu dans le mail.
+- Leads, recherche du bien : une référence complète que le CRM ne rend pas est cherchée une seconde fois après 3 secondes. Si le CRM ne répond toujours pas, le motif le dit, au lieu de « référence introuvable ».
+- Mails envoyés une seule fois : tous les destinataires sont notés avant le premier envoi ; un envoi coupé (redémarrage) est repris à la passe suivante. Une connexion refusée par le serveur de mail (530, 534, 535, 538) est réessayée, cinq fois au plus. Au-delà de 3 jours, rien n'est renvoyé tout seul.
+- Leads, passe horaire : un mail repris est envoyé dans la même passe. Un lead à vérifier ou à trier qui n'a aucun envoi est transféré à l'adresse « non automatisé », dans la même limite de 3 jours.
+- Leads, reprise horaire du CRM : une création de contact restée sans réponse est reprise (le contact est cherché d'abord et le CRM refuse les doublons). Les autres écritures sans réponse restent à vérifier à la main.
+- Bloc « Verrou » : l'attente réglée (60 s pour les leads) n'est plus coupée à 30 s par le délai général des blocs.
+
 ## 2.31.1
 
 ### Corrigé

@@ -65,6 +65,9 @@ module.exports = [
     params: [{ name: "action", label: "Action", type: "select", options: ["prendre", "libérer"], default: "prendre" }, { name: "nom", label: "Nom du verrou", required: true, help: "Ex. releve-mails" },
       { name: "duree", label: "Expire après (secondes)", type: "int", default: 600 },
       { name: "attente", label: "Si le verrou est pris : attendre jusqu'à (secondes)", type: "int", default: 0, showIf: { action: "prendre" }, help: "0 = répondre tout de suite (vrai / faux). Plus de 0 : attendre qu'il se libère, puis s'arrêter en erreur si le temps est dépassé (le travail pourra être repris)." }],
+    /* l'attente réglée a sa propre limite (300 s au plus) : le délai général de 30 s la coupait, et le verrou pouvait
+       être pris après coup sans être rendu */
+    sansDelai: (p) => p.action !== "libérer" && +p.attente > 0,
     run: async (p) => {
       if (p.action !== "libérer" && +p.attente > 0) {
         const fin = Date.now() + Math.min(+p.attente, 300) * 1000;

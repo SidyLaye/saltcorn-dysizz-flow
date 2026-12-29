@@ -7,7 +7,7 @@ const Module = require("module");
 const orig = Module._load;
 /* Saltcorn simulé : une table dzf_envois en mémoire et un serveur de mail qui peut échouer */
 const LIGNES = []; let echouer = null; const partis = [];
-const table = { getRow: async (w) => LIGNES.find((l) => Object.entries(w).every(([k, v]) => l[k] === v)) || null, getRows: async (w) => LIGNES.filter((l) => Object.entries(w).every(([k, v]) => l[k] === v)),
+const table = { getRow: async (w) => LIGNES.find((l) => Object.entries(w).every(([k, v]) => l[k] === v)) || null, getRows: async (w) => LIGNES.filter((l) => Object.entries(w).every(([k, v]) => (v && (v.gt || v.lt) ? (!v.gt || l[k] > v.gt) && (!v.lt || l[k] < v.lt) : l[k] === v))),
   insertRow: async (r) => { const id = LIGNES.length + 1; LIGNES.push({ ...r, id }); return id; }, updateRow: async (r, id) => Object.assign(LIGNES.find((l) => l.id === id), r) };
 let REGLAGES = {}; const MAIL = { id: 5, objet: "Nouveau contact Logic-Immo RDZ123", expediteur: "Logic-Immo <contact@portail-exemple.fr>", destinataire: "rodez@agence-exemple.fr", date_envoi: "2026-09-29T08:00:00Z", corps_texte: "Nom : Paul <b>\nSon message : bonjour" };
 Module._load = function (req, parent, ...rest) {

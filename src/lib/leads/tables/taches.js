@@ -14,9 +14,9 @@ const CURSEURS_CRM = globalThis[Symbol.for("dysizz-flow.reprises-crm")] ||
 const reprendreMails = async (limite = 100) => {
   const ids = (await db().query(`select m.id from "${S()}"."${nom("mails")}" m where m.recu_le < now() - interval '10 minutes' and m.recu_le > now() - interval '7 days'
     and not exists (select 1 from "${S()}"."${nom("leads")}" l where l.mail_id = m.id) order by m.date_envoi, m.id limit ${Math.max(1, Math.min(+limite || 100, 500))}`)).rows.map((r) => r.id);
-  const out = { a_reprendre: ids.length, repris: 0, erreurs: [] };
+  const out = { a_reprendre: ids.length, repris: 0, mails: [], erreurs: [] };
   for (const id of ids) {
-    try { await require("./dossier").traiterMail(id); out.repris++; } catch (e) { out.erreurs.push(`mail ${id} : ${e.message}`); }
+    try { await require("./dossier").traiterMail(id); out.repris++; out.mails.push(id); } catch (e) { out.erreurs.push(`mail ${id} : ${e.message}`); }
   }
   return out;
 };
@@ -40,6 +40,11 @@ const retention = async () => {
   return { effaces: r.rowCount || 0 };
 };
 
+/* Création de contact restée sans réponse du CRM (panne du 12 au 14/12 : 13 leads jamais repris). Elle se rejoue sans risque :
+   le contact est d'abord cherché, et la création demande au CRM de refuser un doublon (« check_duplicate », même e-mail ou
+   même téléphone) ; rien d'autre n'a été écrit, le traitement s'arrête à cette étape. Les autres écritures sans réponse
+   restent à vérifier à la main. */
+const creationSansReponse = (e) => e.op === "creerContact" && /résultat d'écriture inconnu/i.test(e.erreur);
 const reprendreCrm = async () => {
   const { reglages } = require("./conf");
   if ((await reglages()).mode !== "reel") return { repris: 0 };
@@ -48,7 +53,7 @@ const reprendreCrm = async () => {
   const fin = new Date(Date.now() - 10 * 60000), debut = new Date(Date.now() - 7 * 864e5);
   const key = S() + ":" + require("./schema").prefixe();
   const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin)
-    .filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur)))
+    .filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !creationSansReponse(e)))
     .sort((a,b) => Number(a.id)-Number(b.id));
   const curseur = CURSEURS_CRM.get(key) || 0;
   const rows = [...candidats.filter(x=>Number(x.id)>curseur), ...candidats.filter(x=>Number(x.id)<=curseur)].slice(0,25);
@@ -68,14 +73,19 @@ const reprendreCrm = async () => {
 /* Leads devenus « prêts » après une reprise (écriture CRM reprise, lecture IA du lendemain, fiche par téléphone…) :
    ces reprises n'envoient rien. Un lead prêt dont AUCUN destinataire n'a encore été servi part ici, une seule fois,
    avec la même clé que l'envoi normal (lead + destinataire) : jamais de doublon. Fenêtre courte (jours) : un vieux
-   lead n'est pas renvoyé en silence ; pour un rattrapage plus ancien, élargir la fenêtre volontairement. */
-const envoyerDevenusPrets = async ({ jours = 3, limite = 50 } = {}) => {
+   lead n'est pas renvoyé en silence ; pour un rattrapage plus ancien, élargir la fenêtre volontairement.
+   « mails » : ceux que cette même passe vient de reprendre partent tout de suite ; les autres attendent 10 minutes
+   (l'envoi normal est peut-être en cours). Un lead à vérifier ou à trier qui n'a AUCUN envoi est transféré à
+   l'adresse « non automatisé », comme il aurait dû l'être (traitement coupé). */
+const envoyerDevenusPrets = async ({ jours = 3, limite = 50, mails = [] } = {}) => {
   const p = require("./schema").prefixe(), cle = p + "lead-";
   const rows = (await db().query(`select l.id, l.mail_id, l.dossier from "${S()}"."${nom("leads")}" l
-    where l.statut = 'pret' and l.recu_le > now() - ($1::text || ' days')::interval and l.traite_le < now() - interval '10 minutes'
+    where l.recu_le > now() - ($1::text || ' days')::interval and (l.traite_le < now() - interval '10 minutes' or l.mail_id = any($3::int[]))
+      and (l.statut = 'pret' or (l.statut in ('a_verifier','a_trier') and coalesce(l.nature, '') not in ('inconnu','reponse_campagne')
+        and not exists (select 1 from "${S()}"."dzf_envois" e where e.cle like $2::text || l.id || ':%')))
       and coalesce(l.motifs, '') not like '%ancien système%'
       and not exists (select 1 from "${S()}"."dzf_envois" e where e.cle like $2::text || l.id || ':%' and e.cle not like $2::text || l.id || ':non-automatise:%')
-    order by l.id limit ${Math.max(1, Math.min(+limite || 50, 200))}`, [String(Math.max(1, +jours || 3)), cle])).rows;
+    order by (l.statut = 'pret') desc, l.id limit ${Math.max(1, Math.min(+limite || 50, 200))}`, [String(Math.max(1, +jours || 3)), cle, (mails || []).map(Number).filter(Number.isInteger)])).rows;
   const out = { a_envoyer: rows.length, leads_envoyes: [], sans_destinataire: [], erreurs: [] };
   for (const r of rows) {
     try {

@@ -33,7 +33,7 @@ const lis = (expediteur, objet, texte) => extraire({ expediteur, objet, texte, d
   assert.equal(lis("Jean Exemple <jean.exemple@gmail.com>", "Maison à rénover", "Bonjour, votre maison m'intéresse, je souhaite la visiter.").bien.ville, undefined);
 
   /* vrais doublons (annonce recréée) : le plus récent ; deux biens différents restent ambigus */
-  const crm = (biens) => ({ bienParId: async () => null, biensParReference: async (r) => biens.filter((b) => b.reference === r), tousLesBiens: async () => biens });
+  const crm = (biens) => ({ bienParId: async () => null, nom: "memoire", biensParReference: async (r) => biens.filter((b) => b.reference === r), tousLesBiens: async () => biens });
   const lead = { bien: { reference: "1253_1253", prix: 240000, surface: 33, pieces: 1, ville: "Antibes" } };
   const vieux = { id: 61474567, reference: "1253_1253", prix: 245000, surface: 33, pieces: 1, ville: "Antibes", code_postal: "06600", statut: "ASupprimer" };
   const neuf = { ...vieux, id: 61699001, statut: "EnCours" };

@@ -208,7 +208,7 @@ const extraire = (mail, conf = {}) => {
   if (!["non_lead", "interne", "auto_reponse"].includes(r.nature)) depuisFiche(r, couples, L);
   if (p && p.regles && r.nature !== "non_lead") {
     try { p.regles({ L, o: objet, r, texte: corps, liens, conf, mail }); } catch (e) { r.erreur_regle = e.message; }
-    for (const k of ["contact", "bien"]) for (const [c, v] of Object.entries(r[k])) if (v !== null && v !== undefined && v !== "" && !r.preuves[k + "." + c]) r.preuves[k + "." + c] = "portail:" + p.id;
+    for (const k of ["contact", "bien"]) for (const [c, v] of Object.entries(r[k])) if (v !== null && v !== undefined && v !== "" && c !== "surface_titre" && !r.preuves[k + "." + c]) r.preuves[k + "." + c] = "portail:" + p.id;
     if (r.message && !r.preuves.message) r.preuves.message = "portail:" + p.id;
   }
   /* règle propre au portail, appliquée une fois le mail lu (ex. création de compte : lead seulement avec client ET bien) */

@@ -442,7 +442,9 @@ const controleLecture = (d) => {
   const texte = String((d.interne && d.interne.texte_mail) || "");
   if (!texte) return "texte du mail indisponible";
   const tn = normTexte(texte), chiffres = texte.replace(/\D/g, "");
-  const nombres = texte.replace(/(?<=\d)[\s.\u202f\u00a0']+(?=\d)/g, "").split(/\D+/).filter(Boolean);
+  const lireNombres = (t) => t.replace(/(?<=\d)[\s.\u202f\u00a0']+(?=\d)/g, "").split(/\D+/).filter(Boolean);
+  /* « 296,000 € » : la virgule des milliers à l'anglaise est lue en plus, sans rien retirer à la lecture française */
+  const nombres = [...lireNombres(texte), ...lireNombres(texte.replace(/(?<=\d),(?=\d{3}(?!\d))/g, ""))];
   const absent = [];
   for (const [k, v] of [["nom", c.nom], ["prénom", c.prenom], ["e-mail", c.email || c.email_relais], ["référence", b.reference], ["code postal", b.code_postal]])
     if (v && !tn.includes(normTexte(v))) absent.push(`${k} « ${v} »`);

@@ -276,7 +276,7 @@ module.exports = [
         rapport.mails_sans_lead = await T.reprendreMails(40).catch((e) => ({ erreur: String(e.message || e).slice(0, 200) }));
         /* les reprises n'envoient rien : un lead devenu prêt part ici (une seule fois, même clé que l'envoi normal) */
         const jours = p.jours_envoi === undefined || p.jours_envoi === "" ? 3 : +p.jours_envoi;
-        if (jours > 0) { rapport.envois = await T.envoyerDevenusPrets({ jours }); rapport.emails_envoyes = rapport.envois.leads_envoyes.length; }
+        if (jours > 0) { rapport.envois = await T.envoyerDevenusPrets({ jours, mails: rapport.mails_sans_lead.mails }); rapport.emails_envoyes = rapport.envois.leads_envoyes.length; }
         /* envois en échec (serveur indisponible…) : réessayés, abandon après 5 essais ou une erreur définitive */
         rapport.envois_en_echec = await require("../lib/envois").reprendre(50);
         if (rapport.candidats || (rapport.envois && rapport.envois.a_envoyer) || rapport.envois_en_echec.repris || rapport.mails_sans_lead.a_reprendre) {
@@ -340,7 +340,7 @@ module.exports = [
     run: async (p) => dans(p, async () => {
       const T = require("../lib/leads/tables/taches");
       const r = { mails: await T.reprendreMails(), crm: await T.reprendreCrm(), ia: await T.relireIA() };
-      r.envois = await T.envoyerDevenusPrets({ jours: +p.jours_envoi || 3 });
+      r.envois = await T.envoyerDevenusPrets({ jours: +p.jours_envoi || 3, mails: r.mails.mails });
       r.conservation = await T.retention();
       return r;
     }),

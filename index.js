@@ -1,4 +1,4 @@
-/* dysizz-flow 2.31.1 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.31.2 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.31.1" : "dev";
+    var VERSION2 = true ? "2.31.2" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => res.status(403).send("R\xE9serv\xE9 aux administrateurs");
@@ -82753,7 +82753,11 @@ var require_envois = __commonJS({
   "src/lib/envois.js"(exports2, module2) {
     "use strict";
     var MAX_ESSAIS = 5;
-    var definitive = (e) => /^5\d\d$/.test(String(e && (e.responseCode || e.code) || "")) || /^5\d\d\b/.test(String(e && e.message || ""));
+    var CONNEXION = /^53[0458]$/;
+    var COUPE_MIN = 20 * 6e4;
+    var AGE_MAX = 3 * 864e5;
+    var definitive = (e) => !CONNEXION.test(String(e && e.responseCode || "")) && definitif5xx(e);
+    var definitif5xx = (e) => /^5\d\d$/.test(String(e && (e.responseCode || e.code) || "")) || /^5\d\d\b/.test(String(e && e.message || ""));
     var expediteur = () => {
       const from = require("@saltcorn/data/db/state").getState().getConfig("email_from");
       if (!from) throw Object.assign(new Error("adresse d'exp\xE9diteur non r\xE9gl\xE9e (Param\xE8tres \u2192 E-mail)"), { permanent: true });
@@ -82780,9 +82784,15 @@ var require_envois = __commonJS({
       const { ensureTables } = require_store();
       const T = await ensureTables();
       const bilan = { envoyes: 0, simules: 0, echecs: 0, abandonnes: 0, deja: 0 };
+      const lignes = [], vues = /* @__PURE__ */ new Set();
       for (const m of messages || []) {
         const a = String(m && m.a || "").trim();
         if (!a || !m.cle) continue;
+        if (vues.has(String(m.cle))) {
+          bilan.deja++;
+          continue;
+        }
+        vues.add(String(m.cle));
         let ligne = await T.envois.getRow({ cle: String(m.cle) });
         if (ligne && ["envoye", "simule", "abandonne"].includes(ligne.statut)) {
           bilan.deja++;
@@ -82792,6 +82802,9 @@ var require_envois = __commonJS({
           await T.envois.insertRow({ cle: String(m.cle).slice(0, 300), reference: m.reference ? String(m.reference).slice(0, 200) : null, a, sujet: String(m.sujet || "").slice(0, 400), html: String(m.html || ""), statut: "a_envoyer", tentatives: 0, cree_le: /* @__PURE__ */ new Date() });
           ligne = await T.envois.getRow({ cle: String(m.cle) });
         }
+        lignes.push(ligne);
+      }
+      for (const ligne of lignes) {
         const s = await essayer(T, ligne, simuler);
         bilan[{ envoye: "envoyes", simule: "simules", echec: "echecs", abandonne: "abandonnes" }[s]]++;
       }
@@ -82801,7 +82814,10 @@ var require_envois = __commonJS({
     var reprendre = async (limite = 100) => {
       const { ensureTables } = require_store();
       const T = await ensureTables();
-      const lignes = await T.envois.getRows({ statut: "echec" }, { orderBy: "id", limit: Math.max(1, Math.min(+limite || 100, 500)) });
+      const max = Math.max(1, Math.min(+limite || 100, 500));
+      const recent = new Date(Date.now() - AGE_MAX);
+      const coupes = await T.envois.getRows({ statut: "a_envoyer", cree_le: { gt: recent, lt: new Date(Date.now() - COUPE_MIN) } }, { orderBy: "id", limit: max });
+      const lignes = [...coupes, ...await T.envois.getRows({ statut: "echec", cree_le: { gt: recent } }, { orderBy: "id", limit: max })];
       const bilan = { repris: lignes.length, envoyes: 0, echecs: 0, abandonnes: 0 };
       for (const l of lignes) {
         const s = await essayer(T, l, false);
@@ -93064,8 +93080,10 @@ var require_portails = __commonJS({
           if (ref) r.bien.reference = ref[1];
           const b = texte.match(/^(?:Biens?|Properties)\s+(.+?)\s*\((?:reference|référence)/im) || texte.match(/^(.+?)\s*\((?:reference|référence)\s*:/im);
           if (b) {
+            const f = V.faitsTitre(b[1]);
+            if (f.surface && !r.bien.surface) r.bien.surface_titre = true;
             r.bien.titre = b[1];
-            Object.assign(r.bien, { ...V.faitsTitre(b[1]), ...r.bien });
+            Object.assign(r.bien, { ...f, ...r.bien });
             const v = b[1].match(/(?:^|\s)à\s+([\wÀ-ÿ' -]+)$/i);
             if (v && !r.bien.ville) r.bien.ville = v[1];
           }
@@ -93946,7 +93964,7 @@ var require_extraire = __commonJS({
         } catch (e) {
           r.erreur_regle = e.message;
         }
-        for (const k of ["contact", "bien"]) for (const [c2, v] of Object.entries(r[k])) if (v !== null && v !== void 0 && v !== "" && !r.preuves[k + "." + c2]) r.preuves[k + "." + c2] = "portail:" + p.id;
+        for (const k of ["contact", "bien"]) for (const [c2, v] of Object.entries(r[k])) if (v !== null && v !== void 0 && v !== "" && c2 !== "surface_titre" && !r.preuves[k + "." + c2]) r.preuves[k + "." + c2] = "portail:" + p.id;
         if (r.message && !r.preuves.message) r.preuves.message = "portail:" + p.id;
       }
       if (p && p.valider && r.nature !== "non_lead") {
@@ -94198,6 +94216,7 @@ var require_rapprochement = __commonJS({
       if (mail.surface && +bien.surface > 0) {
         const d = Math.abs(mail.surface - bien.surface), e = ecart(+mail.surface, +bien.surface);
         note("surface", d <= regles.surface_ok_m2 || e <= regles.surface_ok, e > regles.surface_ko && d > regles.surface_ko_m2);
+        if (mail.surface_titre) out.surface_titre = true;
       }
       if (mail.pieces && +bien.pieces > 0) note("pieces", +mail.pieces === +bien.pieces, Math.abs(mail.pieces - bien.pieces) >= 2);
       const approx = !!mail.lieu_approche;
@@ -94240,6 +94259,7 @@ var require_rapprochement = __commonJS({
         if (cmp.conflits.length && cmp.conflits.every((c) => ["code_postal", "departement", "ville"].includes(c))) return ecartSignale(cmp.conflits.join(", "));
         if (!cmp.conflits.length) return { ok: true, raison: cmp.accords.length ? "accords : " + cmp.accords.join(", ") : "r\xE9f\xE9rence exacte, rien \xE0 comparer", alerte: legers.length ? legers.join(", ") : void 0 };
         if (cmp.conflits.length === 1 && (cmp.accords.length >= 2 || cmp.prix_exact)) return ecartSignale(cmp.conflits[0]);
+        if (cmp.surface_titre && cmp.conflits.includes("surface") && cmp.conflits.every((c) => ["surface", "code_postal", "departement", "ville"].includes(c))) return { ...ecartSignale(cmp.conflits.join(", ")), tolere: true };
         return { ok: false, raison: "contradiction : " + cmp.conflits.join(", ") };
       }
       if (minAccords <= 0 && !cmp.conflits.length) return { ok: true, raison: cmp.accords.length ? "accords : " + cmp.accords.join(", ") : "rien \xE0 comparer" };
@@ -94297,7 +94317,7 @@ var require_rapprochement = __commonJS({
     };
     var rapprocher = async (lead, crm, opts = {}) => {
       const b = lead.bien || {};
-      const faits = { lieu_approche: b.lieu_approche, loyer: b.loyer, prix: b.prix, prix_candidats: b.prix ? void 0 : b.prix_candidats, surface: b.surface, pieces: b.pieces, chambres: b.chambres, type: b.type, ville: b.ville, code_postal: b.code_postal, departement: b.departement };
+      const faits = { lieu_approche: b.lieu_approche, loyer: b.loyer, prix: b.prix, prix_candidats: b.prix ? void 0 : b.prix_candidats, surface: b.surface, surface_titre: b.surface_titre, pieces: b.pieces, chambres: b.chambres, type: b.type, ville: b.ville, code_postal: b.code_postal, departement: b.departement };
       const regles = opts.regles || REGLES;
       const etapes = [], alertes = [];
       const essayer = async (etape, requete, biens, minAccords, force = "faible") => {
@@ -94307,9 +94327,9 @@ var require_rapprochement = __commonJS({
         for (const x of list) {
           const cmp = comparer(faits, x, regles);
           const v = verdict(cmp, minAccords, force);
-          res.candidats.push({ id: x.id, reference: x.reference, ok: v.ok, raison: v.raison, alerte: v.alerte });
+          res.candidats.push({ id: x.id, reference: x.reference, ok: v.ok, raison: v.raison, alerte: v.alerte, ...v.tolere ? { tolere: true } : {} });
         }
-        const ok = res.candidats.filter((c) => c.ok);
+        const stricts = res.candidats.filter((c) => c.ok && !c.tolere), ok = stricts.length ? stricts : res.candidats.filter((c) => c.ok);
         if (ok.length === 1) {
           const x = list.find((y) => y.id === ok[0].id);
           if (ok[0].alerte) alertes.push(ok[0].alerte + " diff\xE9rent entre le mail et le CRM");
@@ -94343,18 +94363,39 @@ var require_rapprochement = __commonJS({
       for (const ref of refs) for (const v of variantes(ref, opts.suffixes || SUFFIXES)) essais.push(v);
       const rang = (e) => e === "reference_complete" ? 0 : e === "reference_suffixe" ? 1 : 2;
       essais.sort((a, c) => rang(a.etape) - rang(c.etape));
-      const deja = /* @__PURE__ */ new Set();
-      for (const v of essais) {
+      const deja = /* @__PURE__ */ new Set(), sansReponse = /* @__PURE__ */ new Set(), aRefaire = [], debut = Date.now();
+      const chercher = async (v) => {
         const k = v.valeur.toLowerCase();
-        if (deja.has(k)) continue;
-        deja.add(k);
-        const biens = await crm.biensParReference(v.valeur).catch(() => []);
+        const biens = await crm.biensParReference(v.valeur).then((l) => {
+          sansReponse.delete(k);
+          return l || [];
+        }, () => {
+          sansReponse.add(k);
+          return [];
+        });
         const exacts = biens.filter((x) => String(x.reference).trim().toLowerCase() === k);
         const force = forceRef(v.valeur, v.etape);
         const litterale = v.etape === "reference_suffixe" && opts.texte && String(opts.texte).toLowerCase().includes(k);
         const hit = await essayer(v.etape, v.valeur, exacts, litterale ? 0 : force === "faible" || v.etape === "reference_suffixe" ? Math.max(v.min, 1) : v.min, litterale ? "forte" : force);
         if (hit) return { bien: hit, methode: v.etape, etapes, alertes, confiance: force === "faible" ? "moyenne" : "haute" };
+        if (!exacts.length && v.etape === "reference_complete") aRefaire.push(v);
+        return null;
+      };
+      for (const v of essais) {
+        const k = v.valeur.toLowerCase();
+        if (deja.has(k)) continue;
+        deja.add(k);
+        const r = await chercher(v);
+        if (r) return r;
       }
+      if (aRefaire.length && crm.nom !== "memoire" && Date.now() - debut < 4e4) {
+        await (opts.attendre || ((ms) => new Promise((r) => setTimeout(r, ms))))(3e3);
+        for (const v of aRefaire.splice(0)) {
+          const r = await chercher(v);
+          if (r) return r;
+        }
+      }
+      const muet = refs.some((x) => sansReponse.has(x.trim().toLowerCase()));
       if (opts.bienConnu) {
         const x = await crm.bienParId(opts.bienConnu).catch(() => null);
         const hit = await essayer("bien_deja_retenu", String(opts.bienConnu), x ? [x] : [], 1, "faible");
@@ -94405,7 +94446,7 @@ var require_rapprochement = __commonJS({
       const criteresFaits = etapes.some((x) => x.etape === "criteres");
       const contredit = etapes.some((x) => (x.candidats || []).some((c) => /contradiction/.test(c.raison) && x.etape !== "criteres"));
       const pistes = etapes.filter((x) => x.etape === "criteres").flatMap((x) => (x.candidats || []).filter((c) => c.ok)).slice(0, 3).map((c) => c.reference);
-      return { bien: null, methode: null, etapes, pistes, motif: ambigu ? "plusieurs biens possibles" + (pistes.length ? " (" + pistes.join(", ") + ")" : "") : contredit ? "bien trouv\xE9 mais contredit par le mail" : refs.length ? "r\xE9f\xE9rence introuvable" + (criteresFaits ? " ; recherche par crit\xE8res faite : aucun bien ne concorde" : "") : criteresFaits ? "pas de r\xE9f\xE9rence ; recherche par crit\xE8res faite : aucun bien ne concorde (il faut le prix et un autre fait)" : "pas de r\xE9f\xE9rence ni de prix (la recherche par crit\xE8res exige le prix)" };
+      return { bien: null, methode: null, etapes, pistes, motif: ambigu ? "plusieurs biens possibles" + (pistes.length ? " (" + pistes.join(", ") + ")" : "") : contredit ? "bien trouv\xE9 mais contredit par le mail" : refs.length ? (muet ? "le CRM n'a pas r\xE9pondu \xE0 la recherche de la r\xE9f\xE9rence" : "r\xE9f\xE9rence introuvable") + (criteresFaits ? " ; recherche par crit\xE8res faite : aucun bien ne concorde" : "") : criteresFaits ? "pas de r\xE9f\xE9rence ; recherche par crit\xE8res faite : aucun bien ne concorde (il faut le prix et un autre fait)" : "pas de r\xE9f\xE9rence ni de prix (la recherche par crit\xE8res exige le prix)" };
     };
     module2.exports = { rapprocher, comparer, verdict, variantes, noter, forceRef, REGLES };
   }
@@ -96013,7 +96054,8 @@ var require_traiter = __commonJS({
       const texte = String(d.interne && d.interne.texte_mail || "");
       if (!texte) return "texte du mail indisponible";
       const tn = normTexte(texte), chiffres = texte.replace(/\D/g, "");
-      const nombres = texte.replace(/(?<=\d)[\s.\u202f\u00a0']+(?=\d)/g, "").split(/\D+/).filter(Boolean);
+      const lireNombres = (t) => t.replace(/(?<=\d)[\s.\u202f\u00a0']+(?=\d)/g, "").split(/\D+/).filter(Boolean);
+      const nombres = [...lireNombres(texte), ...lireNombres(texte.replace(/(?<=\d),(?=\d{3}(?!\d))/g, ""))];
       const absent = [];
       for (const [k, v] of [["nom", c.nom], ["pr\xE9nom", c.prenom], ["e-mail", c.email || c.email_relais], ["r\xE9f\xE9rence", b.reference], ["code postal", b.code_postal]])
         if (v && !tn.includes(normTexte(v))) absent.push(`${k} \xAB ${v} \xBB`);
@@ -99918,7 +99960,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.31.1",
+      version: "2.31.2",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
@@ -101885,6 +101927,9 @@ var require_controle = __commonJS({
           { name: "duree", label: "Expire apr\xE8s (secondes)", type: "int", default: 600 },
           { name: "attente", label: "Si le verrou est pris : attendre jusqu'\xE0 (secondes)", type: "int", default: 0, showIf: { action: "prendre" }, help: "0 = r\xE9pondre tout de suite (vrai / faux). Plus de 0 : attendre qu'il se lib\xE8re, puis s'arr\xEAter en erreur si le temps est d\xE9pass\xE9 (le travail pourra \xEAtre repris)." }
         ],
+        /* l'attente réglée a sa propre limite (300 s au plus) : le délai général de 30 s la coupait, et le verrou pouvait
+           être pris après coup sans être rendu */
+        sansDelai: (p) => p.action !== "lib\xE9rer" && +p.attente > 0,
         run: async (p) => {
           if (p.action !== "lib\xE9rer" && +p.attente > 0) {
             const fin = Date.now() + Math.min(+p.attente, 300) * 1e3;
@@ -103080,11 +103125,12 @@ var require_taches = __commonJS({
     var reprendreMails = async (limite = 100) => {
       const ids = (await db().query(`select m.id from "${S()}"."${nom("mails")}" m where m.recu_le < now() - interval '10 minutes' and m.recu_le > now() - interval '7 days'
     and not exists (select 1 from "${S()}"."${nom("leads")}" l where l.mail_id = m.id) order by m.date_envoi, m.id limit ${Math.max(1, Math.min(+limite || 100, 500))}`)).rows.map((r) => r.id);
-      const out = { a_reprendre: ids.length, repris: 0, erreurs: [] };
+      const out = { a_reprendre: ids.length, repris: 0, mails: [], erreurs: [] };
       for (const id of ids) {
         try {
           await require_dossier().traiterMail(id);
           out.repris++;
+          out.mails.push(id);
         } catch (e) {
           out.erreurs.push(`mail ${id} : ${e.message}`);
         }
@@ -103114,6 +103160,7 @@ var require_taches = __commonJS({
       const r = await db().query(`update "${S()}"."${nom("mails")}" set corps_texte = '', corps_html = '', source_eml = '' where date_envoi < now() - ($1 || ' days')::interval and (corps_texte <> '' or corps_html <> '' or source_eml <> '')`, [String(j)]);
       return { effaces: r.rowCount || 0 };
     };
+    var creationSansReponse = (e) => e.op === "creerContact" && /résultat d'écriture inconnu/i.test(e.erreur);
     var reprendreCrm = async () => {
       const { reglages } = require_conf();
       if ((await reglages()).mode !== "reel") return { repris: 0 };
@@ -103121,7 +103168,7 @@ var require_taches = __commonJS({
       const { candidatsCrm, echecsCrm, lignesPeriode } = require_reprise_crm();
       const fin = new Date(Date.now() - 10 * 6e4), debut = new Date(Date.now() - 7 * 864e5);
       const key = S() + ":" + require_schema().prefixe();
-      const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin).filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur))).sort((a, b) => Number(a.id) - Number(b.id));
+      const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin).filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !creationSansReponse(e))).sort((a, b) => Number(a.id) - Number(b.id));
       const curseur = CURSEURS_CRM.get(key) || 0;
       const rows = [...candidats.filter((x) => Number(x.id) > curseur), ...candidats.filter((x) => Number(x.id) <= curseur)].slice(0, 25);
       const rapport = { candidats: rows.length, repris: 0, encore_en_echec: [], erreurs: [], emails_envoyes: 0 };
@@ -103138,13 +103185,15 @@ var require_taches = __commonJS({
       }
       return rapport;
     };
-    var envoyerDevenusPrets = async ({ jours = 3, limite = 50 } = {}) => {
+    var envoyerDevenusPrets = async ({ jours = 3, limite = 50, mails = [] } = {}) => {
       const p = require_schema().prefixe(), cle = p + "lead-";
       const rows = (await db().query(`select l.id, l.mail_id, l.dossier from "${S()}"."${nom("leads")}" l
-    where l.statut = 'pret' and l.recu_le > now() - ($1::text || ' days')::interval and l.traite_le < now() - interval '10 minutes'
+    where l.recu_le > now() - ($1::text || ' days')::interval and (l.traite_le < now() - interval '10 minutes' or l.mail_id = any($3::int[]))
+      and (l.statut = 'pret' or (l.statut in ('a_verifier','a_trier') and coalesce(l.nature, '') not in ('inconnu','reponse_campagne')
+        and not exists (select 1 from "${S()}"."dzf_envois" e where e.cle like $2::text || l.id || ':%')))
       and coalesce(l.motifs, '') not like '%ancien syst\xE8me%'
       and not exists (select 1 from "${S()}"."dzf_envois" e where e.cle like $2::text || l.id || ':%' and e.cle not like $2::text || l.id || ':non-automatise:%')
-    order by l.id limit ${Math.max(1, Math.min(+limite || 50, 200))}`, [String(Math.max(1, +jours || 3)), cle])).rows;
+    order by (l.statut = 'pret') desc, l.id limit ${Math.max(1, Math.min(+limite || 50, 200))}`, [String(Math.max(1, +jours || 3)), cle, (mails || []).map(Number).filter(Number.isInteger)])).rows;
       const out = { a_envoyer: rows.length, leads_envoyes: [], sans_destinataire: [], erreurs: [] };
       for (const r of rows) {
         try {
@@ -103185,7 +103234,7 @@ var require_rattrapage = __commonJS({
     and ( (l.statut = 'pret' and coalesce(l.motifs, '') not like '%ancien syst\xE8me%')
        or (l.statut in ('a_verifier', 'a_trier') and coalesce(l.bien_crm, '') <> '' and coalesce(l.negociateur, '') <> ''
            and l.motifs ~ '(compl\xE9t\xE9 par l''IA|lu par les r\xE8gles g\xE9n\xE9rales|gabarit pas encore assez confirm\xE9)' and l.motifs not like '% \xB7 %')
-       or (l.statut in ('a_verifier', 'a_trier') and coalesce(l.bien_crm, '') = '' and l.reference ~ '^[A-Za-z0-9]{2,10}$' and l.motifs like '%r\xE9f\xE9rence introuvable%') )
+       or (l.statut in ('a_verifier', 'a_trier') and coalesce(l.bien_crm, '') = '' and l.reference ~ '^[A-Za-z0-9]{2,10}$' and (l.motifs like '%r\xE9f\xE9rence introuvable%' or l.motifs like '%pas r\xE9pondu \xE0 la recherche de la r\xE9f\xE9rence%')) )
     order by l.id`, [d, prefixe() + "lead-"])).rows.map((r) => Number(r.id)).filter((id) => !exclus.has(id));
       return { mails, leads };
     };
@@ -103694,7 +103743,7 @@ var require_leads_solution = __commonJS({
             rapport.mails_sans_lead = await T.reprendreMails(40).catch((e) => ({ erreur: String(e.message || e).slice(0, 200) }));
             const jours = p.jours_envoi === void 0 || p.jours_envoi === "" ? 3 : +p.jours_envoi;
             if (jours > 0) {
-              rapport.envois = await T.envoyerDevenusPrets({ jours });
+              rapport.envois = await T.envoyerDevenusPrets({ jours, mails: rapport.mails_sans_lead.mails });
               rapport.emails_envoyes = rapport.envois.leads_envoyes.length;
             }
             rapport.envois_en_echec = await require_envois().reprendre(50);
@@ -103779,7 +103828,7 @@ var require_leads_solution = __commonJS({
         run: async (p) => dans(p, async () => {
           const T = require_taches();
           const r = { mails: await T.reprendreMails(), crm: await T.reprendreCrm(), ia: await T.relireIA() };
-          r.envois = await T.envoyerDevenusPrets({ jours: +p.jours_envoi || 3 });
+          r.envois = await T.envoyerDevenusPrets({ jours: +p.jours_envoi || 3, mails: r.mails.mails });
           r.conservation = await T.retention();
           return r;
         })

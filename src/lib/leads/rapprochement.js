@@ -34,7 +34,7 @@ const comparer = (mail = {}, bien = {}, regles = REGLES) => {
     if (e > regles.prix_ok && e <= regles.prix_proche) out.prix_proche = true;
   }
   if (mail.loyer && bien.prix && +bien.prix < 20000) { const e = ecart(+mail.loyer, +bien.prix); note("prix", e <= 0.1, e > 0.25); }
-  if (mail.surface && +bien.surface > 0) { const d = Math.abs(mail.surface - bien.surface), e = ecart(+mail.surface, +bien.surface); note("surface", d <= regles.surface_ok_m2 || e <= regles.surface_ok, e > regles.surface_ko && d > regles.surface_ko_m2); }
+  if (mail.surface && +bien.surface > 0) { const d = Math.abs(mail.surface - bien.surface), e = ecart(+mail.surface, +bien.surface); note("surface", d <= regles.surface_ok_m2 || e <= regles.surface_ok, e > regles.surface_ko && d > regles.surface_ko_m2); if (mail.surface_titre) out.surface_titre = true; }
   if (mail.pieces && +bien.pieces > 0) note("pieces", +mail.pieces === +bien.pieces, Math.abs(mail.pieces - bien.pieces) >= 2);
   /* Lieu : un portail au lieu approximatif ne contredit jamais ; il peut seulement confirmer. */
   const approx = !!mail.lieu_approche;
@@ -73,6 +73,9 @@ const verdict = (cmp, minAccords, force = "faible") => {
     if (cmp.conflits.length && cmp.conflits.every((c) => ["code_postal", "departement", "ville"].includes(c))) return ecartSignale(cmp.conflits.join(", "));
     if (!cmp.conflits.length) return { ok: true, raison: cmp.accords.length ? "accords : " + cmp.accords.join(", ") : "référence exacte, rien à comparer", alerte: legers.length ? legers.join(", ") : undefined };
     if (cmp.conflits.length === 1 && (cmp.accords.length >= 2 || cmp.prix_exact)) return ecartSignale(cmp.conflits[0]);
+    /* surface lue dans le titre de l'annonce (terrasse, terrain, grange…) : elle ne rejette pas une référence exacte, elle est
+       signalée ; « tolere » : retenu seulement si aucun autre bien de cette référence n'est accepté sans cette tolérance */
+    if (cmp.surface_titre && cmp.conflits.includes("surface") && cmp.conflits.every((c) => ["surface", "code_postal", "departement", "ville"].includes(c))) return { ...ecartSignale(cmp.conflits.join(", ")), tolere: true };
     return { ok: false, raison: "contradiction : " + cmp.conflits.join(", ") };
   }
   if (minAccords <= 0 && !cmp.conflits.length) return { ok: true, raison: cmp.accords.length ? "accords : " + cmp.accords.join(", ") : "rien à comparer" };
@@ -143,7 +146,7 @@ const noter = (faits, b, regles = REGLES, exigeants = false) => {
 
 const rapprocher = async (lead, crm, opts = {}) => {
   const b = lead.bien || {};
-  const faits = { lieu_approche: b.lieu_approche, loyer: b.loyer, prix: b.prix, prix_candidats: b.prix ? undefined : b.prix_candidats, surface: b.surface, pieces: b.pieces, chambres: b.chambres, type: b.type, ville: b.ville, code_postal: b.code_postal, departement: b.departement };
+  const faits = { lieu_approche: b.lieu_approche, loyer: b.loyer, prix: b.prix, prix_candidats: b.prix ? undefined : b.prix_candidats, surface: b.surface, surface_titre: b.surface_titre, pieces: b.pieces, chambres: b.chambres, type: b.type, ville: b.ville, code_postal: b.code_postal, departement: b.departement };
   const regles = opts.regles || REGLES;
   const etapes = [], alertes = [];
   const essayer = async (etape, requete, biens, minAccords, force = "faible") => {
@@ -153,9 +156,9 @@ const rapprocher = async (lead, crm, opts = {}) => {
     for (const x of list) {
       const cmp = comparer(faits, x, regles);
       const v = verdict(cmp, minAccords, force);
-      res.candidats.push({ id: x.id, reference: x.reference, ok: v.ok, raison: v.raison, alerte: v.alerte });
+      res.candidats.push({ id: x.id, reference: x.reference, ok: v.ok, raison: v.raison, alerte: v.alerte, ...(v.tolere ? { tolere: true } : {}) });
     }
-    const ok = res.candidats.filter((c) => c.ok);
+    const stricts = res.candidats.filter((c) => c.ok && !c.tolere), ok = stricts.length ? stricts : res.candidats.filter((c) => c.ok);
     if (ok.length === 1) { const x = list.find((y) => y.id === ok[0].id); if (ok[0].alerte) alertes.push(ok[0].alerte + " différent entre le mail et le CRM"); return x; }
     if (ok.length > 1) {
       /* vrais doublons du CRM (annonce recréée : même référence, même prix, mêmes surface, pièces et lieu) : le plus
@@ -188,17 +191,31 @@ const rapprocher = async (lead, crm, opts = {}) => {
   /* référence complète d'abord, puis référence + suffixe, puis les variantes plus courtes */
   const rang = (e) => (e === "reference_complete" ? 0 : e === "reference_suffixe" ? 1 : 2);
   essais.sort((a, c) => rang(a.etape) - rang(c.etape));
-  const deja = new Set();
-  for (const v of essais) {
-    const k = v.valeur.toLowerCase(); if (deja.has(k)) continue; deja.add(k);
-    const biens = await crm.biensParReference(v.valeur).catch(() => []);
+  const deja = new Set(), sansReponse = new Set(), aRefaire = [], debut = Date.now();
+  const chercher = async (v) => {
+    const k = v.valeur.toLowerCase();
+    const biens = await crm.biensParReference(v.valeur).then((l) => { sansReponse.delete(k); return l || []; }, () => { sansReponse.add(k); return []; });
     const exacts = biens.filter((x) => String(x.reference).trim().toLowerCase() === k);
     const force = forceRef(v.valeur, v.etape);
     /* référence + suffixe écrite telle quelle dans le mail (« réf. 33074-excl ») : c'est la preuve, pas besoin d'un autre fait */
     const litterale = v.etape === "reference_suffixe" && opts.texte && String(opts.texte).toLowerCase().includes(k);
     const hit = await essayer(v.etape, v.valeur, exacts, litterale ? 0 : force === "faible" || v.etape === "reference_suffixe" ? Math.max(v.min, 1) : v.min, litterale ? "forte" : force);
     if (hit) return { bien: hit, methode: v.etape, etapes, alertes, confiance: force === "faible" ? "moyenne" : "haute" };
+    if (!exacts.length && v.etape === "reference_complete") aRefaire.push(v);
+    return null;
+  };
+  for (const v of essais) {
+    const k = v.valeur.toLowerCase(); if (deja.has(k)) continue; deja.add(k);
+    const r = await chercher(v); if (r) return r;
   }
+  /* le CRM répond parfois vide ou en erreur pour un bien qui existe (contrôle du 29/12) : les références complètes sont
+     cherchées une seconde fois après une courte pause, si la première recherche n'a pas déjà été trop longue.
+     Inutile avec un catalogue en mémoire : il répond toujours la même chose */
+  if (aRefaire.length && crm.nom !== "memoire" && Date.now() - debut < 40000) {
+    await (opts.attendre || ((ms) => new Promise((r) => setTimeout(r, ms))))(3000);
+    for (const v of aRefaire.splice(0)) { const r = await chercher(v); if (r) return r; }
+  }
+  const muet = refs.some((x) => sansReponse.has(x.trim().toLowerCase()));
   /* 3 bis. bien du dossier déjà ouvert pour cette même référence : elle a pu changer dans le CRM depuis
      (renumérotation). Repris seulement si un fait du mail le confirme (prix, code postal, ville…). */
   if (opts.bienConnu) {
@@ -252,7 +269,7 @@ const rapprocher = async (lead, crm, opts = {}) => {
   const criteresFaits = etapes.some((x) => x.etape === "criteres");   // le motif dit si la recherche par critères a tourné (audit du 09/11)
   const contredit = etapes.some((x) => (x.candidats || []).some((c) => /contradiction/.test(c.raison) && x.etape !== "criteres"));
   const pistes = etapes.filter((x) => x.etape === "criteres").flatMap((x) => (x.candidats || []).filter((c) => c.ok)).slice(0, 3).map((c) => c.reference);
-  return { bien: null, methode: null, etapes, pistes, motif: ambigu ? "plusieurs biens possibles" + (pistes.length ? " (" + pistes.join(", ") + ")" : "") : contredit ? "bien trouvé mais contredit par le mail" : refs.length ? "référence introuvable" + (criteresFaits ? " ; recherche par critères faite : aucun bien ne concorde" : "") : criteresFaits ? "pas de référence ; recherche par critères faite : aucun bien ne concorde (il faut le prix et un autre fait)" : "pas de référence ni de prix (la recherche par critères exige le prix)" };
+  return { bien: null, methode: null, etapes, pistes, motif: ambigu ? "plusieurs biens possibles" + (pistes.length ? " (" + pistes.join(", ") + ")" : "") : contredit ? "bien trouvé mais contredit par le mail" : refs.length ? (muet ? "le CRM n'a pas répondu à la recherche de la référence" : "référence introuvable") + (criteresFaits ? " ; recherche par critères faite : aucun bien ne concorde" : "") : criteresFaits ? "pas de référence ; recherche par critères faite : aucun bien ne concorde (il faut le prix et un autre fait)" : "pas de référence ni de prix (la recherche par critères exige le prix)" };
 };
 
 module.exports = { rapprocher, comparer, verdict, variantes, noter, forceRef, REGLES };

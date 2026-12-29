@@ -276,7 +276,8 @@ const PORTAILS = [
       if (de) { r.contact.email = r.contact.email || V.email(de[2]); if (!r.contact.nom && !r.contact.nom_complet) r.contact.nom_complet = de[1]; }
       const ref = texte.match(/\((?:reference|référence)\s*:\s*([\w-]+)\)/i); if (ref) r.bien.reference = ref[1];
       const b = texte.match(/^(?:Biens?|Properties)\s+(.+?)\s*\((?:reference|référence)/im) || texte.match(/^(.+?)\s*\((?:reference|référence)\s*:/im);
-      if (b) { r.bien.titre = b[1]; Object.assign(r.bien, { ...V.faitsTitre(b[1]), ...r.bien }); const v = b[1].match(/(?:^|\s)à\s+([\wÀ-ÿ' -]+)$/i); if (v && !r.bien.ville) r.bien.ville = v[1]; }
+      /* surface lue dans le titre : ce peut être celle d'une terrasse, d'un terrain ou d'une grange (contrôle du 29/12) */
+      if (b) { const f = V.faitsTitre(b[1]); if (f.surface && !r.bien.surface) r.bien.surface_titre = true; r.bien.titre = b[1]; Object.assign(r.bien, { ...f, ...r.bien }); const v = b[1].match(/(?:^|\s)à\s+([\wÀ-ÿ' -]+)$/i); if (v && !r.bien.ville) r.bien.ville = v[1]; }
       const nego = texte.match(/(?:nego|pour l'agence|for the real estate)\s*:\s*([^\n]+?)(?:\s+(?:client|customer)\s*:|$)/im); if (nego && nego[1].trim()) r.agence_nommee = nego[1].trim();
       const i = L.findIndex((l) => /^(message du client|customer message)\s*:?$/i.test(l));
       if (i >= 0) {

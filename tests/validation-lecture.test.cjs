@@ -45,7 +45,7 @@ const fin = (d) => T.etapeDestinataires(d, { etapes: { notification: false } });
   assert.ok(!variantes("33074-EXCL").some((v) => /EXCL-EXCL/i.test(v.valeur)), "pas de double suffixe");
   const CATALOGUE = [{ id: 61000001, reference: "33074-EXCL", prix: 179000, ville: "SAINTE CROIX", code_postal: "81150", type: "maison" }];
   const crm = { bienParId: async () => null, biensParCriteres: async () => [],
-    biensParReference: async (ref) => CATALOGUE.filter((b) => b.reference.toLowerCase() === String(ref).toLowerCase()) }; // recherche exacte, comme Immofacile
+    nom: "memoire", biensParReference: async (ref) => CATALOGUE.filter((b) => b.reference.toLowerCase() === String(ref).toLowerCase()) }; // recherche exacte, comme Immofacile
   let r = await rapprocher({ bien: { reference: "33074", ville: "STE-CROIX", code_postal: "81150" } }, crm);
   assert.strictEqual(r.bien && r.bien.id, 61000001, "trouvé par la référence + suffixe"); assert.strictEqual(r.methode, "reference_suffixe");
   r = await rapprocher({ bien: { reference: "33074", code_postal: "75001" } }, crm);
@@ -55,7 +55,7 @@ const fin = (d) => T.etapeDestinataires(d, { etapes: { notification: false } });
   r = await rapprocher({ bien: { reference: "33074" } }, crm, { texte: "Je suis intéressée par la maison (réf. 33074-excl, 179 000 €)" });
   assert.strictEqual(r.bien && r.bien.id, 61000001, "référence + suffixe écrite telle quelle dans le mail : preuve suffisante");
   /* 8. référence changée dans le CRM depuis le premier traitement : le bien du dossier ouvert est repris si un fait le confirme */
-  const crm2 = { biensParReference: async () => [], biensParCriteres: async () => [],
+  const crm2 = { nom: "memoire", biensParReference: async () => [], biensParCriteres: async () => [],
     bienParId: async (id) => (String(id) === "60000001" ? { id: 60000001, reference: "40001", prix: 480000, code_postal: "75001" } : null) };
   r = await rapprocher({ bien: { reference: "64000000001", prix: 480000 } }, crm2, { sansCriteres: true, bienConnu: "60000001" });
   assert.strictEqual(r.bien && r.bien.id, 60000001); assert.strictEqual(r.methode, "bien_deja_retenu"); assert.ok(/dossier déjà ouvert/.test(r.alertes.join(" ")));
@@ -65,7 +65,7 @@ const fin = (d) => T.etapeDestinataires(d, { etapes: { notification: false } });
   assert.ok(!r.bien, "bien déjà retenu sans aucun fait pour confirmer : refusé");
   /* 9. annonce affichée dans la commune voisine : le code postal réel du bien, cité par le mail, confirme aussi */
   const crm3 = { bienParId: async () => null, biensParCriteres: async () => [],
-    biensParReference: async (ref) => (ref === "40002-EXCL" ? [{ id: 60000002, reference: "40002-EXCL", ville: "VILLE AFFICHEE", code_postal: "92100", ville_reelle: "VILLE REELLE", code_postal_reel: "75001" }] : []) };
+    nom: "memoire", biensParReference: async (ref) => (ref === "40002-EXCL" ? [{ id: 60000002, reference: "40002-EXCL", ville: "VILLE AFFICHEE", code_postal: "92100", ville_reelle: "VILLE REELLE", code_postal_reel: "75001" }] : []) };
   r = await rapprocher({ bien: { reference: "40002", code_postal: "75001", ville: "Ville Reelle" } }, crm3, { sansCriteres: true });
   assert.strictEqual(r.bien && r.bien.id, 60000002, "code postal réel accepté");
   r = await rapprocher({ bien: { reference: "40002", code_postal: "92100" } }, crm3, { sansCriteres: true });

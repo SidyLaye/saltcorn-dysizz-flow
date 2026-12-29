@@ -26,7 +26,7 @@ const trouver = async ({ depuis, sauf = [] } = {}) => {
     and ( (l.statut = 'pret' and coalesce(l.motifs, '') not like '%ancien système%')
        or (l.statut in ('a_verifier', 'a_trier') and coalesce(l.bien_crm, '') <> '' and coalesce(l.negociateur, '') <> ''
            and l.motifs ~ '(complété par l''IA|lu par les règles générales|gabarit pas encore assez confirmé)' and l.motifs not like '% · %')
-       or (l.statut in ('a_verifier', 'a_trier') and coalesce(l.bien_crm, '') = '' and l.reference ~ '^[A-Za-z0-9]{2,10}$' and l.motifs like '%référence introuvable%') )
+       or (l.statut in ('a_verifier', 'a_trier') and coalesce(l.bien_crm, '') = '' and l.reference ~ '^[A-Za-z0-9]{2,10}$' and (l.motifs like '%référence introuvable%' or l.motifs like '%pas répondu à la recherche de la référence%')) )
     order by l.id`, [d, prefixe() + "lead-"])).rows.map((r) => Number(r.id)).filter((id) => !exclus.has(id));
   return { mails, leads };
 };
