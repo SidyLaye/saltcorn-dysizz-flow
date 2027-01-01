@@ -13,10 +13,10 @@ const T = { bot: table(), leads: table(), biens: table(), reglages: table([{ id:
 const PERSONNES = [{ id: "501", nom: "ESSAI Ana", email: "ana@agence.example", role: "negociateur" }, { id: "502", nom: "Bob TEST", email: "bob@agence.example", role: "negociateur" }];
 const A = faux({ contacts: [{ id: 41, firstname: "Marie", lastname: "Test", mobile: "+33611111111" }], biens: [bien(), bien({ id: 700002, reference: "SEUL", price: { value: 790000, currency: "EUR" }, address: "12 rue du Secret", comments: [{ language: "fr", title: "Seule", comment: "Une maison au calme." }, { language: "en", title: "Alone", comment: "A quiet house." }], pictures: [{ rank: 2, url: "https://images.example/b.jpg", internet: 1 }, { rank: 1, url: "https://images.example/a.jpg", internet: 1 }] }),
   bien({ id: 700003, reference: "VENDU", step: 4, status: 30 }), bien({ id: 700004, reference: "OFFRE", step: 2, status: 22 })] });
-const I = fauxImmo({ contacts: [{ id: 88, nom: "Paul Test", telephones: ["+33622222222"] }], biens: [fiche(), fiche({ id: 62000001, reference: "AUTRE", agence_id: 5002, negociateur_id: 502, prix: 800000 })] });
+const I = fauxImmo({ contacts: [{ id: 88, nom: "Paul Test", telephones: ["+33622222222"] }], biens: [fiche(), fiche({ id: 62000001, reference: "AUTRE", agence_fiche: 5002, negociateur_id: 502, prix: 800000 })] });
 const reglages = { agences: { 11: "5001" }, personnes: PERSONNES }, magasin = Apimo.magasinMemoire();
 const crm = Deux.creer({ immo: I.crm, reglages, magasin, maintenant: () => A.heure, apimo: Apimo.creer({ secret: async () => "5999:jeton", fetch: A.fetch, attendre: async () => {}, maintenant: () => A.heure, magasin, apimo: reglages }) });
-const CONF = { routage: { siege: ["siege@agence.example"], personnes: PERSONNES } }, mails = [], html = [];
+const CONF = { routage: { siege: ["siege@agence.example"], personnes: PERSONNES } }, mails = [], html = [], fichiers = [];
 const BOT = { photos: "pr_x", couleurs: { HOT: 5, WARM: 8 }, actions: { defaut: 222, VENDEUR: 333 }, ecritures_crm: true, recherches: true, notifications: "reel" };
 const orig = Module._load;
 Module._load = function (req, parent, ...rest) {
@@ -28,6 +28,10 @@ Module._load = function (req, parent, ...rest) {
     if (req === "./gabarits") return { appelsDuJour: async () => 0, noter: async () => {} };
     if (req === "../../envois") return { envoyer: async (m) => { mails.push(...m); return { resume: "" }; } };
   }
+  if (/leads_solution\.js$/.test(de) && req === "../lib/arriere_plan") return { enFond: (p, ctx, bloc, fichier, travail) => travail({}) };
+  if (/leads_solution\.js$/.test(de) && req === "../lib/leads/tables/taches") return { reprendreCrm: async () => ({ candidats: 0 }), reprendreMails: async () => ({ a_reprendre: 0, mails: [] }), envoyerDevenusPrets: async () => ({ a_envoyer: 0, leads_envoyes: [] }) };
+  if (/leads_solution\.js$/.test(de) && req === "../lib/envois") return { reprendre: async () => ({ repris: 0 }) };
+  if (req === "@saltcorn/data/models/file") return { from_contents: async (n, t, c) => fichiers.push([n, JSON.parse(c)]) };
   if (req.startsWith("@saltcorn/")) return class {};
   return orig.call(this, req, parent, ...rest);
 };
@@ -67,5 +71,12 @@ const sortie = (plus = {}) => ({ type: "sortie", noeud: "TB3", quand: "2026-12-3
   /* 6. Apimo muet : le bot garde le bien déjà lu, et l'écriture ratée est notée, jamais perdue en silence */
   A.panne = () => "reseau"; for (const l of T.biens.L) l.synchro_le = new Date(0); A.heure += 3 * 3600e3; c = await repondre("contexte", { telephone: "33611111111", dossier_id: 7 }); assert.equal(c.bien_public.prix, 790000);
   r = await tour("e4", { temperature: "HOT" }); assert.ok(r.crm.some((x) => !x.fait && x.erreur), "échec noté"); await enFondFini();
+
+  /* 7. la tâche de chaque heure relie les biens des deux logiciels ; une panne d'Apimo n'arrête pas le reste ; sans Apimo, rien ne change */
+  const horaire = require("../src/blocks/leads_solution").find((b) => b.name === "dzf_leads_reprendre_crm"); A.panne = () => null; A.heure += 3 * 3600e3;
+  r = await horaire.run({}, {}); assert.equal(r.apimo.biens, r.apimo.relies + r.apimo.absents); assert.ok(r.apimo.relies >= 1); assert.equal(r.apimo.restent, 0);
+  assert.equal(fichiers.length, 1, "le rapport dit ce qui a été relié"); r = await horaire.run({}, {}); assert.equal(r.apimo.cherches, 0); assert.equal(fichiers.length, 1, "rien de neuf : pas de rapport");
+  const relier = crm.relierBiens; crm.relierBiens = async () => { throw new Error("Apimo muet"); }; r = await horaire.run({}, {}); assert.match(r.apimo.erreur, /Apimo muet/); assert.ok(r.envois_en_echec, "le reste de la tâche continue");
+  delete crm.relierBiens; r = await horaire.run({}, {}); assert.equal(r.apimo, undefined); crm.relierBiens = relier;
   console.log("bot avec Immofacile + Apimo : ok"); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

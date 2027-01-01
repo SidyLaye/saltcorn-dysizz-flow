@@ -8,6 +8,8 @@ Sans le réglage `apimo`, rien ne change : l'application travaille avec Immofaci
 2. Table de configuration des leads, `crm_reglages` : ajouter `apimo` (voir plus bas).
 3. Installation neuve : mode `ombre` d'abord (tout est lu, rien n'est écrit), puis `reel`. Application déjà en service avec Immofacile : ne pas repasser en `ombre`, ce mode couperait aussi les écritures dans Immofacile. Commencer plutôt avec `"biens_communs": "immofacile"` : seuls les biens absents d'Immofacile sont alors écrits dans Apimo.
 
+Après l'activation, lancer une fois la reprise horaire (`dzf_leads_reprendre_crm`) : elle relie tous les biens, et son rapport en donne le compte.
+
 La table `ld_apimo` se crée seule. Pour couper Apimo : `"actif": false`.
 
 ## Réglages (`crm_reglages.apimo`)
@@ -27,6 +29,7 @@ La table `ld_apimo` se crée seule. Pour couper Apimo : `"actif": false`.
 
 ## Règles
 - **Bien** : `V12` dans Apimo et `V12_V12` dans Immofacile sont le même bien. Il garde le numéro d'Immofacile, avec les valeurs d'Apimo ; Immofacile complète. Un bien seulement dans Apimo porte le numéro 1 500 000 000 + numéro Apimo.
+- **Lien entre les deux fiches** : Immofacile ne sait pas lister les biens d'une agence. Chaque bien d'Apimo est cherché par sa référence exacte (`V12_V12`, ou son numéro Apimo doublé), dans la reprise horaire, ou aussitôt quand un lead cite cette référence. Le lien trouvé est gardé ; un bien absent d'Immofacile est recherché de nouveau au bout d'un jour.
 - **Mandat d'une autre agence** repris dans Apimo (même référence et même date de mandat) : le bien reste à l'autre agence.
 - **Référence portée par deux biens** et rien d'autre dans le mail : le bien de l'agence dont la boîte a reçu le mail, sinon celui d'Immofacile. Le choix est signalé.
 - **Personne** : cherchée par e-mail puis par téléphone dans les deux logiciels, écrite dans celui du bien. Un dossier déjà ouvert garde sa fiche.

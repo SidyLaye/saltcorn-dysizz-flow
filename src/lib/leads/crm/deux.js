@@ -14,7 +14,7 @@ const introuvable = (e) => e && (e.http === 404 || e.http === 403);
 const reste = (e) => { if (introuvable(e)) return null; throw e; };
 
 const creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.now }) => {
-  const notre = new Set(Object.values(R.agences || {}).map(String)), chez = (b) => !!b && notre.has(String(b.agence_id)), logiciel = (id) => (X.estApimo(id) ? "apimo" : "immofacile");
+  const notre = new Set(Object.values(R.agences || {}).map(String)), chez = (b) => !!b && notre.has(String(b.agence_fiche ?? b.agence_id)), logiciel = (id) => (X.estApimo(id) ? "apimo" : "immofacile");
   const doubleRef = (ref) => { const m = /^(.+)_\1$/.exec(String(ref || "").trim()); return m ? m[1].toLowerCase() : null; };
   const noter = (champ, plus) => M.sous("apimo:paires", async () => { const e = await M.lireEtat(); await M.ecrireEtat({ [champ]: { ...(e[champ] || {}), ...plus } }); });
 
@@ -23,30 +23,50 @@ const creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.no
     .sort((a, b) => (b.apimo === dejaLie) - (a.apimo === dejaLie) || (String(b.apimo) === k) - (String(a.apimo) === k) || a.apimo - b.apimo); };
   const inverse = (paires, id) => { const x = Object.entries(paires || {}).find(([, i]) => String(i) === String(id)); return x ? Number(x[0]) : null; };
 
-  /* bien d'Apimo → fiche d'Immofacile : toutes les fiches de l'agence, relues toutes les six heures. Un lien trouvé est gardé, même si la fiche
-     disparaît d'Immofacile (les dossiers gardent leur numéro). Deux fiches pour un bien : celle qui porte sa référence. */
-  const paires = async () => {
-    const bon = (e) => e.paires && maintenant() - e.paires_le < JOUR / 4;
-    let e = await M.lireEtat(); if (bon(e)) return e.paires;
-    return M.sous("apimo:paires", async () => {
-      e = await M.lireEtat(); if (bon(e)) return e.paires;
-      let fiches; try { fiches = (await Promise.all([...notre].map((a) => immo.biensAgence(a)))).flat(); } catch (x) { if (e.paires) return e.paires; throw x; }
-      const biens = await apimo.tousLesBiens(), p = { ...(e.paires || {}) }, la = new Set(fiches.map((f) => String(f.id))), vus = {};
-      for (const f of fiches) { const a = cibles(f.reference, biens, inverse(p, f.id))[0]; if (a) (vus[a.apimo] = vus[a.apimo] || []).push({ f, a }); }
-      for (const [n, l] of Object.entries(vus)) if (!p[n] || !la.has(String(p[n]))) {
-        const note = ({ f, a }) => (doubleRef(f.reference) === a.reference.toLowerCase() ? 4 : 0) + (f.statut !== "ASupprimer" ? 2 : 0);
-        p[n] = l.sort((x, y) => note(y) - note(x) || +y.f.id - +x.f.id)[0].f.id;
-      }
-      await M.ecrireEtat({ paires: p, paires_le: maintenant() });
-      return p;
-    });
+  /* bien d'Apimo → fiche d'Immofacile. Immofacile ne sait pas lister les biens d'une agence (le filtre est accepté, mais sans effet) : la fiche est
+     cherchée par sa référence exacte, « V12_V12 » ou « numéro_numéro ». Deux fiches pour un bien : celle qui porte sa référence, puis la plus récente. */
+  const chercherFiche = async (a) => {
+    const l = (await Promise.all([...new Set([a.reference, String(a.apimo)])].map((r) => immo.biensParReference(`${r}_${r}`)))).flat().filter(chez);
+    const note = (f) => (doubleRef(f.reference) === a.reference.toLowerCase() ? 4 : 0) + (f.statut !== "ASupprimer" ? 2 : 0);
+    return l.sort((x, y) => note(y) - note(x) || +y.id - +x.id)[0] || null;
   };
-  const liens = () => paires().catch(async () => (await M.lireEtat()).paires || {});
+  /* Un lien trouvé est gardé, même si la fiche disparaît d'Immofacile (les dossiers gardent leur numéro). « Absent » est revérifié au bout d'un jour,
+     ou tout de suite quand un lead cite cette référence (« frais »). */
+  const absentConnu = (e, a) => { const v = (e.sans_fiche || {})[a.apimo]; return !!v && v.r === a.reference && maintenant() - v.le < JOUR; };
+  const relier = async (a, { frais = false, perdu = false } = {}) => {
+    const e = await M.lireEtat(), p = (e.paires || {})[a.apimo]; if (p && !perdu) return { immo: p };
+    if (!frais && absentConnu(e, a)) return p ? { immo: p } : {};
+    const f = await chercherFiche(a);
+    if (f) { if (String(f.id) !== String(p)) await noter("paires", { [a.apimo]: f.id }); return { immo: f.id, fiche: f }; }
+    await noter("sans_fiche", { [a.apimo]: { r: a.reference, le: maintenant() } }); return p ? { immo: p } : {};
+  };
+  /* mandat d'une autre agence repris dans Apimo : même référence et même date de mandat ; verdict gardé sept jours */
+  const cleMandat = (a) => `${a.reference}|${a.date_mandat}`;
+  const verdictConnu = (e, a) => { const v = (e.verifies || {})[a.apimo]; return v && v.k === cleMandat(a) && maintenant() - v.le < 7 * JOUR ? { garde: true, ailleurs: v.ailleurs || null } : null; };
+  const chercherAilleurs = async (a) => {
+    let ailleurs = null;
+    if (a.date_mandat && a.reference !== String(a.apimo)) for (const b of await immo.biensParReference(a.reference)) if (!chez(b) && (await immo.dateMandat(b.id)) === a.date_mandat) ailleurs = b.id;
+    return { ailleurs, neuf: { k: cleMandat(a), le: maintenant(), ...(ailleurs ? { ailleurs } : {}) } };
+  };
+  /* Les biens pas encore cherchés, quelques-uns à la fois, en tâche de fond : ni un lead ni le bot n'ont alors à attendre. */
+  const relierBiens = async ({ max = 1000 } = {}) => {
+    const biens = await apimo.tousLesBiens(), e = await M.lireEtat(); let erreur = null, cherches = 0;
+    const parTrois = async (file, fn) => {
+      const plus = {}; for (let k = 0; k < file.length && !erreur; k += 3) await Promise.all(file.slice(k, k + 3).map(async (a) => { try { const r = await fn(a); plus[r[0]] = { ...(plus[r[0]] || {}), [a.apimo]: r[1] }; } catch (x) { erreur = String(x.message || x).slice(0, 200); } }));
+      for (const [c, v] of Object.entries(plus)) await noter(c, v); return Object.values(plus).reduce((n, v) => n + Object.keys(v).length, 0);
+    };
+    const lie = (x, a) => !!(x.paires || {})[a.apimo];
+    cherches = await parTrois(biens.filter((a) => !lie(e, a) && !absentConnu(e, a)).slice(0, max), async (a) => { const f = await chercherFiche(a); return f ? ["paires", f.id] : ["sans_fiche", { r: a.reference, le: maintenant() }]; });
+    const f = await M.lireEtat();
+    await parTrois(biens.filter((a) => !lie(f, a) && absentConnu(f, a) && !verdictConnu(f, a)).slice(0, max), async (a) => ["verifies", (await chercherAilleurs(a)).neuf]);
+    const relies = biens.filter((a) => lie(f, a)).length, absents = biens.filter((a) => !lie(f, a) && absentConnu(f, a)).length;
+    return { biens: biens.length, cherches, relies, absents, restent: biens.length - relies - absents, ...(erreur ? { erreur } : {}) };
+  };
   const apimoDe = async (i, age) => { if (!chez(i) || !doubleRef(i.reference)) return null; const biens = await apimo.tousLesBiens(age); return cibles(i.reference, biens, inverse((await M.lireEtat()).paires, i.id))[0] || null; };
 
   const fusionner = (i, a) => {
     if (!a) return i;
-    const b = { ...i, apimo: a.apimo, ville_id: a.ville_id, pays: a.pays, transaction: a.transaction, utilisateur: a.utilisateur, references: [...new Set([...a.references, String(i.reference)])], statut: a.statut, diffuse: a.diffuse ?? i.diffuse ?? null };
+    const b = { ...i, agence_id: i.agence_id ?? i.agence_fiche ?? a.agence_id, apimo: a.apimo, ville_id: a.ville_id, pays: a.pays, transaction: a.transaction, utilisateur: a.utilisateur, references: [...new Set([...a.references, String(i.reference)])], statut: a.statut, diffuse: a.diffuse ?? i.diffuse ?? null };
     for (const k of ["surface", "pieces", "chambres", "type", "ville", "code_postal", "negociateur_id"]) b[k] = a[k] || i[k] || null;
     b.prix = a.prix;   // prix masqué dans Apimo : jamais repris d'Immofacile
     if (a.photos && a.photos.length) b.photos = a.photos; if (a.annonce) b.annonce = X.fusionAnnonce(a.annonce, i.annonce);
@@ -56,30 +76,25 @@ const creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.no
   const completer = async (i, age) => { if (!chez(i)) return i; try { return fusionner(i, await apimoDe(i, age)); } catch (e) { return { ...i, sans_apimo: true }; } };
 
   /* où est ce bien d'Apimo dans Immofacile ? { immo } | { ailleurs } | {} ; « seul » et « ailleurs » sont revérifiés de temps en temps */
-  const situer = async (a, { frais = false } = {}) => {
-    const p = (await paires())[a.apimo]; if (p) return { immo: p };
-    if (frais) {
-      const l = (await Promise.all([...new Set([a.reference, String(a.apimo)])].map((r) => immo.biensParReference(`${r}_${r}`)))).flat().filter(chez);
-      if (l[0]) { await noter("paires", { [a.apimo]: l[0].id }); return { immo: l[0].id, fiche: l[0] }; }
-    }
-    const k = `${a.reference}|${a.date_mandat}`, v = ((await M.lireEtat()).verifies || {})[a.apimo];
-    if (v && v.k === k && maintenant() - v.le < 7 * JOUR) return v.ailleurs ? { ailleurs: v.ailleurs } : {};
-    let ailleurs = null;
-    if (a.date_mandat && a.reference !== String(a.apimo)) for (const b of await immo.biensParReference(a.reference)) if (!chez(b) && (await immo.dateMandat(b.id)) === a.date_mandat) ailleurs = b.id;
-    await noter("verifies", { [a.apimo]: { k, le: maintenant(), ...(ailleurs ? { ailleurs } : {}) } });
-    return ailleurs ? { ailleurs } : {};
+  const situer = async (a, o) => {
+    const r = await relier(a, o); if (r.immo) return r;
+    const v = verdictConnu(await M.lireEtat(), a) || (await chercherAilleurs(a));
+    if (!v.garde) await noter("verifies", { [a.apimo]: v.neuf });
+    return v.ailleurs ? { ailleurs: v.ailleurs } : {};
   };
   /* un bien d'Apimo tel que l'application le connaît ; null s'il appartient à une autre agence */
   const presenter = async (a, o) => {
     const s = await situer(a, o); if (s.ailleurs) return null; if (!s.immo) return a;
-    const i = s.fiche || (await immo.bienParId(s.immo).catch(reste)); return i ? fusionner(i, a) : { ...a, id: s.immo };
+    let i = s.fiche || (await immo.bienParId(s.immo).catch(reste));
+    if (!i) { const n = await relier(a, { ...o, perdu: true }); i = n.fiche || null; }   // retirée d'Immofacile : peut-être refaite sous un autre numéro
+    return i ? fusionner(i, a) : { ...a, id: s.immo };
   };
   const reunir = async (I, A, o) => {
     const out = [], pris = new Set();
     for (const i of I) {
       const a = chez(i) ? await apimoDe(i).catch(() => undefined) : null; if (a === undefined) { out.push({ ...i, sans_apimo: true }); continue; }
       if (!a) { out.push(i); continue; } if (pris.has(a.apimo)) continue; pris.add(a.apimo);
-      const p = (await liens())[a.apimo]; out.push(p && String(p) !== String(i.id) ? (await presenter(a, o)) || fusionner(i, a) : fusionner(i, a));
+      const p = (await relier(a, o).catch(() => ({}))).immo; out.push(p && String(p) !== String(i.id) ? (await presenter(a, o).catch(() => null)) || fusionner(i, a) : fusionner(i, a));
     }
     const seuls = A.filter((a) => !pris.has(a.apimo) && pris.add(a.apimo));
     for (let k = 0; k < seuls.length; k += 5) for (const b of await Promise.all(seuls.slice(k, k + 5).map((a) => presenter(a, o)))) if (b && !out.some((x) => String(x.id) === String(b.id))) out.push(b);
@@ -125,11 +140,11 @@ const creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.no
     biensParReference: async (ref) => (await lesDeux(() => immo.biensParReference(ref), () => apimo.biensParReference(ref), { frais: true })).map(leger),
     biensParCriteres: async (q, o = {}) => (await lesDeux(() => immo.biensParCriteres(q, o), () => apimo.biensParCriteres(q, o))).slice(0, o.max || 2).map(leger),
     biensCorrespondants: async (q = {}, { max = 10, dossier = "", exclure = [] } = {}) => {
-      const P = await liens(), sans = new Set(exclure.map(String));
-      for (const [n, i] of Object.entries(P)) if (sans.has(String(i)) || sans.has(String(X.numero(n)))) { sans.add(String(i)); sans.add(String(X.numero(n))); }
+      const sans = new Set(exclure.map(String)), P = (await M.lireEtat()).paires || {}, tous = exclure.some((x) => X.estApimo(x)) ? await apimo.tousLesBiens().catch(() => []) : [];
+      for (const x of exclure) if (X.estApimo(x)) { const a = tous.find((b) => b.id === Number(x)), i = P[X.brut(x)] || (a && (await relier(a).catch(() => ({}))).immo); if (i) sans.add(String(i)); } else { const n = inverse(P, x); if (n) sans.add(String(X.numero(n))); }
       const [I, A] = await Promise.all([immo.biensCorrespondants(q, { max, dossier, exclure: [...sans].filter((x) => !X.estApimo(x)) }), apimo.biensCorrespondants(q, { max: max + 5, exclure: [...sans] }).catch(() => [])]);
       /* un bien de notre agence n'est plus proposé dès qu'Apimo le dit sous offre, vendu ou retiré */
-      const deImmo = (await reunir(I, [])).filter((b) => !b.apimo || (b.statut === "EnCours" && b.transaction === "vente")), connus = new Set(deImmo.map((b) => b.apimo).filter(Boolean));
+      const deImmo = (await reunir(I, [])).filter((b) => !sans.has(String(b.id)) && (!b.apimo || (b.statut === "EnCours" && b.transaction === "vente"))), connus = new Set(deImmo.map((b) => b.apimo).filter(Boolean));
       const deApimo = (await Promise.all(A.filter((a) => !connus.has(a.apimo)).slice(0, max).map((a) => presenter(a).catch(() => null)))).filter((b) => b && !sans.has(String(b.id)));
       const out = []; for (let k = 0; out.length < max && (k < deImmo.length || k < deApimo.length); k++) for (const b of [deImmo[k], deApimo[k]]) if (b && out.length < max && !out.some((x) => String(x.id) === String(b.id))) out.push({ ...b, photos: (b.photos || []).slice(0, 10) });
       return out;
@@ -138,7 +153,8 @@ const creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.no
     contactsParEmail: async (e) => { const l = await immo.contactsParEmail(e); return l.length ? l : apimo.contactsParEmail(e).catch(() => []); },
     contactsParTelephone: async (t) => { const l = await immo.contactsParTelephone(t); return l.length ? l : apimo.contactsParTelephone(t).catch(() => []); },
     contact: (id) => de(id).contact(id),
-    suivis: async (id) => { if (!X.estApimo(id)) return immo.suivis(id); const P = await liens(); return (await apimo.suivis(id)).flatMap((s) => { const i = P[X.brut(s.bien)]; return i ? [{ ...s, bien: String(i) }, s] : [s]; }); },
+    suivis: async (id) => { if (!X.estApimo(id)) return immo.suivis(id); const l = await apimo.suivis(id), tous = l.length ? await apimo.tousLesBiens().catch(() => []) : [], P = (await M.lireEtat()).paires || {};
+      return (await Promise.all(l.map(async (s) => { const n = X.brut(s.bien), a = tous.find((b) => b.apimo === n), i = P[n] || (a && (await relier(a).catch(() => ({}))).immo); return i ? [{ ...s, bien: String(i) }, s] : [s]; }))).flat(); },
     creerContact: ({ logiciel: l, utilisateur, ...d }) => (l === "apimo" ? apimo.creerContact({ ...d, utilisateur }) : immo.creerContact(d)),
     majContact: (id, p) => de(id).majContact(id, p),
     couleurContact: (id, couleur, o) => (X.estApimo(id) ? apimo.couleurContact(id, couleur, o) : immo.couleurContact(id, couleur)),
@@ -155,10 +171,12 @@ const creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.no
         const b = await immo.bienParId(bienId).catch(reste); await apimo.noterUneFois(contactId, `Demande aussi le bien ${(b && b.reference) || bienId} (Immofacile)`); return { id: contactId, confirme: true, sans_lien: true };
       }
       if (!X.estApimo(bienId)) return immo.lierBien(contactId, bienId);
-      const p = (await paires())[X.brut(bienId)]; if (p) return immo.lierBien(contactId, p);
+      const a = (await apimo.tousLesBiens()).find((b) => b.id === Number(bienId)), p = a ? (await relier(a, { frais: true })).immo : ((await M.lireEtat()).paires || {})[X.brut(bienId)]; if (p) return immo.lierBien(contactId, p);
       throw Object.assign(new Error("ce bien n'existe que dans Apimo : la fiche Immofacile du contact ne peut pas y être reliée"), { permanent: true });
     },
     catalogue: async function* (o) { for await (const lot of immo.catalogue(o)) yield await Promise.all(lot.map((i) => completer(i))); },
+
+    relierBiens,
 
     /* Où écrire ce lead ? Rend { crm, dos, logiciel, adapter } : la vue pour chercher la personne, le dossier sans la fiche de l'autre logiciel, et le plan complété. */
     pourBien: (bien, dos) => {

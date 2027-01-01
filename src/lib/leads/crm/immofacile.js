@@ -165,6 +165,8 @@ const creer = (cfg = {}) => {
       statut: v.statut != null ? String(v.statut) : null, diffuse: typeof p.status_web === "boolean" ? p.status_web : null,
       ville_reelle: v.ville || null, code_postal_reel: (String(v.codepostal || v.cpville || "").match(/\d{5}/) || [])[0] || null,
       negociateur_id: a.id ?? a.user_id ?? p.userId ?? p.user_id ?? null, proprietaire_id: p.customers_id ?? p.customer_id ?? (p.customer && p.customer.id) ?? null, agence_id: p.agencyId ?? p.agency_id ?? (p.agency && p.agency.id) ?? null,
+      /* les vraies réponses ne donnent l'agence que dans « manufacturers_id ». Rangée à part, pour le rapprochement avec Apimo seulement : le choix de l'agence d'un lead ne change pas */
+      agence_fiche: p.manufacturers_id ?? p.agencyId ?? p.agency_id ?? (p.agency && p.agency.id) ?? null,
     };
   };
   const FETCH = "criteres_text,criteres_number,assigned_to,category";
@@ -447,20 +449,6 @@ const creer = (cfg = {}) => {
           non_pris.some(k => ["user_id", "agency_id"].includes(k) || k.startsWith("relecture impossible")))
         throw new Error("réaffectation du contact CRM non confirmée par relecture : " + non_pris.join(", "));
       return { id, ...(non_pris.length ? { non_pris } : {}) };
-    },
-    /* Tous les biens d'une agence, tous statuts (rapprochement avec Apimo : crm/deux.js). */
-    biensAgence: async (agence) => {
-      const out = new Map(); let cursor = null;
-      for (let page = 0; page < 50; page++) {
-        const j = await appel("POST", `/products/search?fetch=${FETCH}`, { agency_id: Number(agence), ...(cursor ? { cursor } : { count: 100 }), sort_type: "id", sort_order: "asc" });
-        const l = Array.isArray(j && j.data) ? j.data : [];
-        for (const p of l) if (p && p.id && !out.has(p.id)) out.set(p.id, await versBien(p));
-        const suite = j && (j.next_cursor || (j.meta && j.meta.next_cursor));
-        if (!suite || !l.length || suite === cursor) break;
-        cursor = suite;
-      }
-      /* une agence d'un autre numéro : filtre non appliqué, rien n'est rapproché */
-      return [...out.values()].filter((b) => String(b.agence_id) === String(agence));
     },
     /* Date de mandat d'un bien (critère 163), « AAAA-MM-JJ », ou null. */
     dateMandat: async (id) => {

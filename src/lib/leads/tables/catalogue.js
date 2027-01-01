@@ -109,6 +109,9 @@ const synchroniser = async ({ complet = false } = {}) => {
   }, { attente_ms: 1000 });
 };
 
+/* Apimo à côté d'Immofacile : les biens pas encore cherchés sont reliés ici, chaque heure (crm/deux.js). Rien à faire sans Apimo. */
+const relierApimo = async () => { const { client } = await crmDuClient("ombre"); return client.relierBiens ? client.relierBiens() : undefined; };
+
 /* Webhook du CRM : un bien créé / modifié / supprimé. */
 const evenementBien = async (type, id) => {
   const t = await tables();
@@ -156,4 +159,4 @@ const avecCatalogueLocal = async (crm) => {
   };
 };
 
-module.exports = { synchroniser, evenementBien, avecCatalogue, biensLocaux, fictifsParReference, enregistrerBiens, bienFrais, oublier };
+module.exports = { synchroniser, relierApimo, evenementBien, avecCatalogue, biensLocaux, fictifsParReference, enregistrerBiens, bienFrais, oublier };

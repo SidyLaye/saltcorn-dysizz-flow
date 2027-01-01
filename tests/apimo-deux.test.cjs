@@ -25,7 +25,7 @@ const monter = (o = {}) => {
   t = monter({ apimo: { biens: [bien({ price: { value: 850000, hide: true, currency: "EUR" } })] } }); assert.equal((await t.crm.bienParId(61000001)).prix, null);
 
   /* 2. Statut : Apimo fait foi ; un bien vendu là-bas n'est plus proposé même si Immofacile le dit encore en vente */
-  t = monter({ apimo: { biens: [bien({ step: 3, status: 31 }), bien({ id: 700009, reference: "W9" })] }, immo: { biens: [fiche(), fiche({ id: 61000005, reference: "HORS", agence_id: 5002 })] } });
+  t = monter({ apimo: { biens: [bien({ step: 3, status: 31 }), bien({ id: 700009, reference: "W9" })] }, immo: { biens: [fiche(), fiche({ id: 61000005, reference: "HORS", agence_fiche: 5002 })] } });
   assert.notEqual((await t.crm.bienParId(61000001)).statut, "EnCours"); let l = await t.crm.biensCorrespondants({ lieu: "06" }, { max: 5 }); assert.deepEqual(l.map((x) => x.id), [61000005, N(700009)]); assert.ok(l.every((x) => x.photos.length));
   assert.deepEqual((await t.crm.biensCorrespondants({ lieu: "06" }, { max: 5, exclure: [String(N(700009))] })).map((x) => x.id), [61000005]);
   /* le bien de la conversation est exclu sous ses deux numéros */
@@ -33,7 +33,7 @@ const monter = (o = {}) => {
 
   /* 3. Bien seulement dans Apimo ; référence de l'autre agence avec même date de mandat : Apimo écarté ; même référence mais autre date : deux biens */
   t = monter({ apimo: { biens: [bien({ id: 700002, reference: "SEUL", agreement: { type: 1, start_at: "2026-10-02" } }), bien({ id: 700003, reference: "32000", agreement: { type: 1, start_at: "2026-09-01" } }), bien({ id: 700004, reference: "1264", agreement: { type: 1, start_at: "2026-08-01" } })] },
-    immo: { biens: [fiche({ id: 62000003, reference: "32000", agence_id: 5002 }), fiche({ id: 62000004, reference: "1264", agence_id: 5002, prix: 100000, code_postal: "33000", ville: "Ailleurs", ville_reelle: null, code_postal_reel: null })], mandats: { 62000003: "2026-09-01", 62000004: "2025-01-01" } } });
+    immo: { biens: [fiche({ id: 62000003, reference: "32000", agence_fiche: 5002 }), fiche({ id: 62000004, reference: "1264", agence_fiche: 5002, prix: 100000, code_postal: "33000", ville: "Ailleurs", ville_reelle: null, code_postal_reel: null })], mandats: { 62000003: "2026-09-01", 62000004: "2025-01-01" } } });
   assert.deepEqual((await t.crm.biensParReference("SEUL")).map((x) => x.id), [N(700002)]); assert.deepEqual((await t.crm.biensParReference("32000")).map((x) => x.id), [62000003]); assert.equal((await t.crm.biensParReference("32000"))[0].apimo, undefined, "le mandat de l'autre agence garde ses propres valeurs");
   assert.deepEqual((await t.crm.biensParReference("1264")).map((x) => x.id), [62000004, N(700004)]); assert.equal(await t.crm.bienParId(N(700003)), null);
   /* le verdict est gardé : pas de nouvelle lecture du mandat à chaque lead */
@@ -44,10 +44,10 @@ const monter = (o = {}) => {
   /* même référence dans Apimo et dans une autre agence, mail sans aucun autre fait : la boîte qui l'a reçu départage ; sinon le bien d'Immofacile, comme avant Apimo */
   const nue = async (reference, agenceBoite) => { const x = await rapprocher({ bien: { reference } }, t.crm, { agenceBoite }); return [x.bien && x.bien.id, (x.alertes || []).filter((a) => a.includes(reference)).length]; };
   assert.deepEqual([await nue("1264"), await nue("1264", "5002"), await nue("1264", "5009"), await nue("1264", "5001")], [[62000004, 1], [62000004, 1], [62000004, 1], [N(700004), 1]]);
-  t = monter({ immo: { biens: [fiche(), fiche({ id: 62000005, reference: "V12", agence_id: 5002, prix: 100000, code_postal: "33000", ville: "Ailleurs", ville_reelle: null, code_postal_reel: null })] } });
+  t = monter({ immo: { biens: [fiche(), fiche({ id: 62000005, reference: "V12", agence_fiche: 5002, prix: 100000, code_postal: "33000", ville: "Ailleurs", ville_reelle: null, code_postal_reel: null })] } });
   assert.deepEqual([await nue("V12"), await nue("V12", "5001"), await nue("V12_V12"), await nue("V12_V12", "5002")], [[62000005, 1], [61000001, 1], [61000001, 0], [61000001, 0]]);
   /* deux biens d'Immofacile sans rapport avec Apimo : toujours « plusieurs biens possibles », même avec la boîte */
-  t.I.biens.push(fiche({ id: 62000006, reference: "33000", agence_id: 5002, prix: 100000 }), fiche({ id: 62000007, reference: "33000", agence_id: 5003, prix: 200000 })); assert.deepEqual([await nue("33000"), await nue("33000", "5002")], [[null, 0], [null, 0]]);
+  t.I.biens.push(fiche({ id: 62000006, reference: "33000", agence_fiche: 5002, prix: 100000 }), fiche({ id: 62000007, reference: "33000", agence_fiche: 5003, prix: 200000 })); assert.deepEqual([await nue("33000"), await nue("33000", "5002")], [[null, 0], [null, 0]]);
   t = monter(); r = await rapprocher({ bien: { reference: "V12", prix: 850000 } }, t.crm); assert.deepEqual([r.bien.id, r.methode, r.confiance], [61000001, "reference_complete", "haute"]); r = await rapprocher({ bien: { reference: "700001" } }, t.crm); assert.equal(r.bien.id, 61000001);
 
   /* 4. Doublon chez Immofacile : la fiche qui porte la référence d'Apimo, pour les deux recherches */
@@ -65,8 +65,8 @@ const monter = (o = {}) => {
   assert.equal((await t.crm.biensParReference("V12"))[0].id, 61000001, "fiche ajoutée dans Immofacile depuis : reliée tout de suite"); assert.equal((await t.crm.bienEtPhotos(N(700001))).id, N(700001), "le numéro demandé est rendu : le dossier ouvert avant garde le sien");
   t.I.biens.length = 0; b = await t.crm.bienParId(61000001); assert.deepEqual([b.id, b.apimo, b.prix], [61000001, 700001, 850000], "retiré d'Immofacile, toujours dans Apimo"); assert.equal((await t.crm.bienEtPhotos(61000001)).id, 61000001);
   await refuse(t.crm.bienEtPhotos(61999999), /introuvable/, { http: 404 }); t.plusTard(7); assert.equal((await t.crm.biensParReference("V12"))[0].id, 61000001, "lien gardé après relecture");
-  /* Immofacile ne rend plus sa liste : les liens connus restent, le bien ne change pas de numéro */
-  t.I.panne = (n) => (n === "biensAgence" ? "coupé" : null); t.plusTard(7); assert.equal((await t.crm.biensParReference("V12"))[0].id, 61000001); t.I.panne = null;
+  /* fiche refaite dans Immofacile après un retrait : le lien suit la nouvelle */
+  { const t = monter(); await t.crm.biensParReference("V12"); t.I.biens.length = 0; t.I.biens.push(fiche({ id: 61000020 })); assert.deepEqual((await t.crm.biensParReference("V12")).map((x) => x.id), [61000020]); assert.equal((await t.crm.bienParId(N(700001))).id, 61000020); }
   t.A.biens = [bien({ id: 1, reference: "AUTRE" })]; t.plusTard(25); assert.equal(await t.crm.bienParId(61000001).catch((e) => e.http), 404, "retiré des deux : introuvable");
 
   /* 6. Pannes : Apimo muet, Immofacile suffit et c'est dit ; bien inconnu d'Immofacile : erreur, jamais « introuvable » à tort ; Immofacile muet : erreur */
@@ -76,7 +76,7 @@ const monter = (o = {}) => {
 
   /* 7. Où écrire : la vue d'un lead */
   const contactA = { id: 41, email: "jean@prospect.example", firstname: "Jean", lastname: "Deux" }, contactI = { id: 88, email: "jean@prospect.example", prenom: "Jean", nom: "Immo", cree_le: "2026-01-01", telephones: ["+33611223344"] };
-  t = monter({ apimo: { contacts: [contactA] }, immo: { contacts: [contactI], biens: [fiche(), fiche({ id: 62000001, reference: "AUTRE", agence_id: 5002 })] } }); const commun = await t.crm.bienParId(61000001), autre = await t.crm.bienParId(62000001);
+  t = monter({ apimo: { contacts: [contactA] }, immo: { contacts: [contactI], biens: [fiche(), fiche({ id: 62000001, reference: "AUTRE", agence_fiche: 5002 })] } }); const commun = await t.crm.bienParId(61000001), autre = await t.crm.bienParId(62000001);
   let v = t.crm.pourBien(commun, null); assert.equal(v.logiciel, "apimo"); r = await resoudreContact({ email: "jean@prospect.example" }, v.crm); assert.equal(r.contact.id, N(41)); assert.equal(v.autre(), null, "connu ici : l'autre logiciel n'est pas relu"); assert.equal(v.crm.confirmerRgpd, undefined);
   v = t.crm.pourBien(autre, null); assert.equal(v.logiciel, "immofacile"); assert.equal((await resoudreContact({ email: "jean@prospect.example" }, v.crm)).contact.id, 88); assert.equal(typeof v.crm.confirmerRgpd, "function"); const plan = [{ op: "creerContact", donnees: { email: "x@y.example", origine: 3 } }]; assert.strictEqual(v.adapter(plan), plan, "plan d'Immofacile inchangé");
   /* dossier déjà ouvert dans Immofacile : on y reste ; dossier d'un autre logiciel : sa fiche n'est pas reprise pour ce bien */
@@ -92,7 +92,7 @@ const monter = (o = {}) => {
   t.A.panne = () => "reseau"; v = monter({ apimo: {} }).crm.pourBien(commun, null); t = monter(); t.A.panne = () => "reseau"; r = await resoudreContact({ email: "neuf@prospect.example" }, t.crm.pourBien(commun, null).crm); assert.equal(r.action, "impossible");
 
   /* 8. Chaque écriture part dans le logiciel de la fiche */
-  t = monter({ apimo: { contacts: [contactA], biens: [bien(), bien({ id: 700002, reference: "SEUL" })] }, immo: { contacts: [contactI], biens: [fiche(), fiche({ id: 62000001, reference: "AUTRE", agence_id: 5002 })] } }); crm = t.crm;
+  t = monter({ apimo: { contacts: [contactA], biens: [bien(), bien({ id: 700002, reference: "SEUL" })] }, immo: { contacts: [contactI], biens: [fiche(), fiche({ id: 62000001, reference: "AUTRE", agence_fiche: 5002 })] } }); crm = t.crm;
   await crm.lierBien(N(41), 61000001); assert.deepEqual(t.A.actions[0].properties, [{ id: "700001" }], "numéro d'Immofacile traduit"); assert.deepEqual((await crm.suivis(N(41))).map((x) => x.bien), ["61000001", String(N(700001))], "relu sous ses deux numéros"); await crm.lierBien(N(41), 61000001); assert.equal(t.A.actions.length, 1);
   await crm.lierBien(N(41), 62000001); await crm.lierBien(N(41), 62000001); assert.equal(t.A.actions.length, 2, "bien d'une autre agence : écrit une fois dans l'historique"); assert.match(t.A.actions[1].subject, /AUTRE/); assert.equal(t.I.ecritures().length, 0);
   await crm.lierBien(88, N(700001)); assert.deepEqual(t.I.liens, [{ contact: 88, bien: 61000001 }]); await refuse(crm.lierBien(88, N(700002)), /que dans Apimo/, { permanent: true });
@@ -106,7 +106,20 @@ const monter = (o = {}) => {
   /* 10. Branchement : seulement avec les réglages « apimo » */
   assert.equal(creerCrm("immofacile", { site_id: 1, secret: async () => "x" }).deux, undefined); assert.equal(creerCrm("immofacile", { site_id: 1, secret: async () => "x", apimo: { agences: {} } }).deux, undefined); assert.equal(creerCrm("immofacile", { site_id: 1, secret: async () => "x", apimo: { agences: { 11: "5001" }, actif: false } }).deux, undefined);
   const c = creerCrm("immofacile", { site_id: 1, secret: async () => "x", apimo: { agences: { 11: "5001" } } }); assert.ok(c.deux && c.ombre); assert.ok(!Object.keys(require("../src/lib/leads/crm").ADAPTATEURS).includes("apimo"));
-  /* rafale : dix leads en même temps, une seule lecture d'Apimo et une seule du parc Immofacile */
-  t = monter(); await Promise.all(Array.from({ length: 10 }, () => t.neuf().biensParReference("V12"))); assert.equal(t.A.appels.length, 1); assert.equal(t.I.appels.filter((x) => x.nom === "biensAgence").length, 1);
+  /* rafale : dix leads en même temps, une seule lecture d'Apimo */
+  t = monter(); await Promise.all(Array.from({ length: 10 }, () => t.neuf().biensParReference("V12"))); assert.equal(t.A.appels.length, 1);
+
+  /* 11. Immofacile ne sait pas lister une agence : chaque bien d'Apimo y est cherché par sa référence, le lien est gardé, « absent » revérifié une fois par jour */
+  const cherches = () => t.I.appels.filter((x) => x.nom === "biensParReference").length, parc = [bien(), ...[2, 3, 4, 5, 6, 7, 8].map((n) => bien({ id: 700000 + n, reference: "S" + n }))];
+  t = monter({ apimo: { biens: parc }, immo: { biens: [fiche(), fiche({ id: 61000007, reference: "700003_700003" }), fiche({ id: 62000009, reference: "S4_S4", agence_fiche: 5002 })] } });
+  let rel = await t.crm.relierBiens(); assert.deepEqual([rel.biens, rel.relies, rel.absents, rel.restent], [8, 2, 6, 0]); assert.deepEqual((await t.magasin.lireEtat()).paires, { 700001: 61000001, 700003: 61000007 }, "jamais la fiche d'une autre agence");
+  t.I.appels.length = 0; assert.equal((await t.crm.relierBiens()).cherches, 0); assert.equal(cherches(), 0, "rien n'est recherché une seconde fois");
+  await t.crm.biensCorrespondants({ lieu: "06" }, { max: 5 }); assert.equal(cherches(), 0, "le bot n'attend aucune recherche de plus");
+  t.plusTard(25); t.I.biens.push(fiche({ id: 61000006, reference: "S6_S6" })); rel = await t.crm.relierBiens(); assert.equal(rel.cherches, 6, "les absents seulement"); assert.equal((await t.crm.bienParId(N(700006))).id, 61000006);
+  t = monter({ apimo: { biens: parc } }); rel = await t.crm.relierBiens({ max: 3 }); assert.deepEqual([rel.cherches, rel.restent], [3, 5]); rel = await t.crm.relierBiens(); assert.deepEqual([rel.cherches, rel.restent], [5, 0], "reprend où il s'est arrêté");
+  /* panne au milieu : ce qui est trouvé est gardé, le reste n'est jamais noté « absent » */
+  t = monter({ apimo: { biens: parc } }); let k = 0; t.I.panne = (n) => (n === "biensParReference" && ++k > 4 ? "coupé" : null); rel = await t.crm.relierBiens(); assert.ok(rel.erreur && rel.restent > 0, JSON.stringify(rel)); t.I.panne = null; rel = await t.crm.relierBiens(); assert.equal(rel.restent, 0); assert.equal((await t.magasin.lireEtat()).paires[700001], 61000001);
+  /* en mode ombre aussi : ce n'est qu'une lecture ; sans Apimo : la fonction n'existe pas */
+  assert.equal(typeof ombre(t.crm).relierBiens, "function"); assert.equal(fauxImmo().crm.relierBiens, undefined);
   console.log("immofacile + apimo : ok");
 })().catch((e) => { console.error(e); process.exit(1); });

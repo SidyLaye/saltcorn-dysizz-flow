@@ -1,4 +1,4 @@
-/* dysizz-flow 2.35.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.35.1 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.35.0" : "dev";
+    var VERSION2 = true ? "2.35.1" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -96789,7 +96789,9 @@ var require_immofacile = __commonJS({
           code_postal_reel: (String(v.codepostal || v.cpville || "").match(/\d{5}/) || [])[0] || null,
           negociateur_id: a.id ?? a.user_id ?? p.userId ?? p.user_id ?? null,
           proprietaire_id: p.customers_id ?? p.customer_id ?? (p.customer && p.customer.id) ?? null,
-          agence_id: p.agencyId ?? p.agency_id ?? (p.agency && p.agency.id) ?? null
+          agence_id: p.agencyId ?? p.agency_id ?? (p.agency && p.agency.id) ?? null,
+          /* les vraies réponses ne donnent l'agence que dans « manufacturers_id ». Rangée à part, pour le rapprochement avec Apimo seulement : le choix de l'agence d'un lead ne change pas */
+          agence_fiche: p.manufacturers_id ?? p.agencyId ?? p.agency_id ?? (p.agency && p.agency.id) ?? null
         };
       };
       const FETCH = "criteres_text,criteres_number,assigned_to,category";
@@ -97117,20 +97119,6 @@ var require_immofacile = __commonJS({
           if (("user_id" in corps || "agency_id" in corps) && non_pris.some((k) => ["user_id", "agency_id"].includes(k) || k.startsWith("relecture impossible")))
             throw new Error("r\xE9affectation du contact CRM non confirm\xE9e par relecture : " + non_pris.join(", "));
           return { id, ...non_pris.length ? { non_pris } : {} };
-        },
-        /* Tous les biens d'une agence, tous statuts (rapprochement avec Apimo : crm/deux.js). */
-        biensAgence: async (agence) => {
-          const out = /* @__PURE__ */ new Map();
-          let cursor = null;
-          for (let page = 0; page < 50; page++) {
-            const j = await appel("POST", `/products/search?fetch=${FETCH}`, { agency_id: Number(agence), ...cursor ? { cursor } : { count: 100 }, sort_type: "id", sort_order: "asc" });
-            const l = Array.isArray(j && j.data) ? j.data : [];
-            for (const p of l) if (p && p.id && !out.has(p.id)) out.set(p.id, await versBien(p));
-            const suite = j && (j.next_cursor || j.meta && j.meta.next_cursor);
-            if (!suite || !l.length || suite === cursor) break;
-            cursor = suite;
-          }
-          return [...out.values()].filter((b) => String(b.agence_id) === String(agence));
         },
         /* Date de mandat d'un bien (critère 163), « AAAA-MM-JJ », ou null. */
         dateMandat: async (id) => {
@@ -98007,7 +97995,7 @@ var require_deux = __commonJS({
       throw e;
     };
     var creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.now }) => {
-      const notre = new Set(Object.values(R.agences || {}).map(String)), chez = (b) => !!b && notre.has(String(b.agence_id)), logiciel = (id) => X.estApimo(id) ? "apimo" : "immofacile";
+      const notre = new Set(Object.values(R.agences || {}).map(String)), chez = (b) => !!b && notre.has(String(b.agence_fiche ?? b.agence_id)), logiciel = (id) => X.estApimo(id) ? "apimo" : "immofacile";
       const doubleRef = (ref) => {
         const m = /^(.+)_\1$/.exec(String(ref || "").trim());
         return m ? m[1].toLowerCase() : null;
@@ -98020,38 +98008,69 @@ var require_deux = __commonJS({
         const k = doubleRef(ref);
         return !k ? [] : biens.filter((a) => a.reference.toLowerCase() === k || String(a.apimo) === k).sort((a, b) => (b.apimo === dejaLie) - (a.apimo === dejaLie) || (String(b.apimo) === k) - (String(a.apimo) === k) || a.apimo - b.apimo);
       };
-      const inverse = (paires2, id) => {
-        const x = Object.entries(paires2 || {}).find(([, i]) => String(i) === String(id));
+      const inverse = (paires, id) => {
+        const x = Object.entries(paires || {}).find(([, i]) => String(i) === String(id));
         return x ? Number(x[0]) : null;
       };
-      const paires = async () => {
-        const bon = (e2) => e2.paires && maintenant() - e2.paires_le < JOUR / 4;
-        let e = await M.lireEtat();
-        if (bon(e)) return e.paires;
-        return M.sous("apimo:paires", async () => {
-          e = await M.lireEtat();
-          if (bon(e)) return e.paires;
-          let fiches;
-          try {
-            fiches = (await Promise.all([...notre].map((a) => immo.biensAgence(a)))).flat();
-          } catch (x) {
-            if (e.paires) return e.paires;
-            throw x;
-          }
-          const biens = await apimo.tousLesBiens(), p = { ...e.paires || {} }, la = new Set(fiches.map((f) => String(f.id))), vus = {};
-          for (const f of fiches) {
-            const a = cibles(f.reference, biens, inverse(p, f.id))[0];
-            if (a) (vus[a.apimo] = vus[a.apimo] || []).push({ f, a });
-          }
-          for (const [n, l] of Object.entries(vus)) if (!p[n] || !la.has(String(p[n]))) {
-            const note = ({ f, a }) => (doubleRef(f.reference) === a.reference.toLowerCase() ? 4 : 0) + (f.statut !== "ASupprimer" ? 2 : 0);
-            p[n] = l.sort((x, y) => note(y) - note(x) || +y.f.id - +x.f.id)[0].f.id;
-          }
-          await M.ecrireEtat({ paires: p, paires_le: maintenant() });
-          return p;
-        });
+      const chercherFiche = async (a) => {
+        const l = (await Promise.all([.../* @__PURE__ */ new Set([a.reference, String(a.apimo)])].map((r) => immo.biensParReference(`${r}_${r}`)))).flat().filter(chez);
+        const note = (f) => (doubleRef(f.reference) === a.reference.toLowerCase() ? 4 : 0) + (f.statut !== "ASupprimer" ? 2 : 0);
+        return l.sort((x, y) => note(y) - note(x) || +y.id - +x.id)[0] || null;
       };
-      const liens = () => paires().catch(async () => (await M.lireEtat()).paires || {});
+      const absentConnu = (e, a) => {
+        const v = (e.sans_fiche || {})[a.apimo];
+        return !!v && v.r === a.reference && maintenant() - v.le < JOUR;
+      };
+      const relier = async (a, { frais = false, perdu = false } = {}) => {
+        const e = await M.lireEtat(), p = (e.paires || {})[a.apimo];
+        if (p && !perdu) return { immo: p };
+        if (!frais && absentConnu(e, a)) return p ? { immo: p } : {};
+        const f = await chercherFiche(a);
+        if (f) {
+          if (String(f.id) !== String(p)) await noter("paires", { [a.apimo]: f.id });
+          return { immo: f.id, fiche: f };
+        }
+        await noter("sans_fiche", { [a.apimo]: { r: a.reference, le: maintenant() } });
+        return p ? { immo: p } : {};
+      };
+      const cleMandat = (a) => `${a.reference}|${a.date_mandat}`;
+      const verdictConnu = (e, a) => {
+        const v = (e.verifies || {})[a.apimo];
+        return v && v.k === cleMandat(a) && maintenant() - v.le < 7 * JOUR ? { garde: true, ailleurs: v.ailleurs || null } : null;
+      };
+      const chercherAilleurs = async (a) => {
+        let ailleurs = null;
+        if (a.date_mandat && a.reference !== String(a.apimo)) {
+          for (const b of await immo.biensParReference(a.reference)) if (!chez(b) && await immo.dateMandat(b.id) === a.date_mandat) ailleurs = b.id;
+        }
+        return { ailleurs, neuf: { k: cleMandat(a), le: maintenant(), ...ailleurs ? { ailleurs } : {} } };
+      };
+      const relierBiens = async ({ max = 1e3 } = {}) => {
+        const biens = await apimo.tousLesBiens(), e = await M.lireEtat();
+        let erreur = null, cherches = 0;
+        const parTrois = async (file, fn) => {
+          const plus = {};
+          for (let k = 0; k < file.length && !erreur; k += 3) await Promise.all(file.slice(k, k + 3).map(async (a) => {
+            try {
+              const r = await fn(a);
+              plus[r[0]] = { ...plus[r[0]] || {}, [a.apimo]: r[1] };
+            } catch (x) {
+              erreur = String(x.message || x).slice(0, 200);
+            }
+          }));
+          for (const [c, v] of Object.entries(plus)) await noter(c, v);
+          return Object.values(plus).reduce((n, v) => n + Object.keys(v).length, 0);
+        };
+        const lie = (x, a) => !!(x.paires || {})[a.apimo];
+        cherches = await parTrois(biens.filter((a) => !lie(e, a) && !absentConnu(e, a)).slice(0, max), async (a) => {
+          const f2 = await chercherFiche(a);
+          return f2 ? ["paires", f2.id] : ["sans_fiche", { r: a.reference, le: maintenant() }];
+        });
+        const f = await M.lireEtat();
+        await parTrois(biens.filter((a) => !lie(f, a) && absentConnu(f, a) && !verdictConnu(f, a)).slice(0, max), async (a) => ["verifies", (await chercherAilleurs(a)).neuf]);
+        const relies = biens.filter((a) => lie(f, a)).length, absents = biens.filter((a) => !lie(f, a) && absentConnu(f, a)).length;
+        return { biens: biens.length, cherches, relies, absents, restent: biens.length - relies - absents, ...erreur ? { erreur } : {} };
+      };
       const apimoDe = async (i, age) => {
         if (!chez(i) || !doubleRef(i.reference)) return null;
         const biens = await apimo.tousLesBiens(age);
@@ -98059,7 +98078,7 @@ var require_deux = __commonJS({
       };
       const fusionner = (i, a) => {
         if (!a) return i;
-        const b = { ...i, apimo: a.apimo, ville_id: a.ville_id, pays: a.pays, transaction: a.transaction, utilisateur: a.utilisateur, references: [.../* @__PURE__ */ new Set([...a.references, String(i.reference)])], statut: a.statut, diffuse: a.diffuse ?? i.diffuse ?? null };
+        const b = { ...i, agence_id: i.agence_id ?? i.agence_fiche ?? a.agence_id, apimo: a.apimo, ville_id: a.ville_id, pays: a.pays, transaction: a.transaction, utilisateur: a.utilisateur, references: [.../* @__PURE__ */ new Set([...a.references, String(i.reference)])], statut: a.statut, diffuse: a.diffuse ?? i.diffuse ?? null };
         for (const k of ["surface", "pieces", "chambres", "type", "ville", "code_postal", "negociateur_id"]) b[k] = a[k] || i[k] || null;
         b.prix = a.prix;
         if (a.photos && a.photos.length) b.photos = a.photos;
@@ -98074,30 +98093,22 @@ var require_deux = __commonJS({
           return { ...i, sans_apimo: true };
         }
       };
-      const situer = async (a, { frais = false } = {}) => {
-        const p = (await paires())[a.apimo];
-        if (p) return { immo: p };
-        if (frais) {
-          const l = (await Promise.all([.../* @__PURE__ */ new Set([a.reference, String(a.apimo)])].map((r) => immo.biensParReference(`${r}_${r}`)))).flat().filter(chez);
-          if (l[0]) {
-            await noter("paires", { [a.apimo]: l[0].id });
-            return { immo: l[0].id, fiche: l[0] };
-          }
-        }
-        const k = `${a.reference}|${a.date_mandat}`, v = ((await M.lireEtat()).verifies || {})[a.apimo];
-        if (v && v.k === k && maintenant() - v.le < 7 * JOUR) return v.ailleurs ? { ailleurs: v.ailleurs } : {};
-        let ailleurs = null;
-        if (a.date_mandat && a.reference !== String(a.apimo)) {
-          for (const b of await immo.biensParReference(a.reference)) if (!chez(b) && await immo.dateMandat(b.id) === a.date_mandat) ailleurs = b.id;
-        }
-        await noter("verifies", { [a.apimo]: { k, le: maintenant(), ...ailleurs ? { ailleurs } : {} } });
-        return ailleurs ? { ailleurs } : {};
+      const situer = async (a, o) => {
+        const r = await relier(a, o);
+        if (r.immo) return r;
+        const v = verdictConnu(await M.lireEtat(), a) || await chercherAilleurs(a);
+        if (!v.garde) await noter("verifies", { [a.apimo]: v.neuf });
+        return v.ailleurs ? { ailleurs: v.ailleurs } : {};
       };
       const presenter = async (a, o) => {
         const s = await situer(a, o);
         if (s.ailleurs) return null;
         if (!s.immo) return a;
-        const i = s.fiche || await immo.bienParId(s.immo).catch(reste);
+        let i = s.fiche || await immo.bienParId(s.immo).catch(reste);
+        if (!i) {
+          const n = await relier(a, { ...o, perdu: true });
+          i = n.fiche || null;
+        }
         return i ? fusionner(i, a) : { ...a, id: s.immo };
       };
       const reunir = async (I, A, o) => {
@@ -98114,8 +98125,8 @@ var require_deux = __commonJS({
           }
           if (pris.has(a.apimo)) continue;
           pris.add(a.apimo);
-          const p = (await liens())[a.apimo];
-          out.push(p && String(p) !== String(i.id) ? await presenter(a, o) || fusionner(i, a) : fusionner(i, a));
+          const p = (await relier(a, o).catch(() => ({}))).immo;
+          out.push(p && String(p) !== String(i.id) ? await presenter(a, o).catch(() => null) || fusionner(i, a) : fusionner(i, a));
         }
         const seuls = A.filter((a) => !pris.has(a.apimo) && pris.add(a.apimo));
         for (let k = 0; k < seuls.length; k += 5) for (const b of await Promise.all(seuls.slice(k, k + 5).map((a) => presenter(a, o)))) if (b && !out.some((x) => String(x.id) === String(b.id))) out.push(b);
@@ -98199,13 +98210,16 @@ var require_deux = __commonJS({
         biensParReference: async (ref) => (await lesDeux(() => immo.biensParReference(ref), () => apimo.biensParReference(ref), { frais: true })).map(leger),
         biensParCriteres: async (q, o = {}) => (await lesDeux(() => immo.biensParCriteres(q, o), () => apimo.biensParCriteres(q, o))).slice(0, o.max || 2).map(leger),
         biensCorrespondants: async (q = {}, { max = 10, dossier = "", exclure = [] } = {}) => {
-          const P = await liens(), sans = new Set(exclure.map(String));
-          for (const [n, i] of Object.entries(P)) if (sans.has(String(i)) || sans.has(String(X.numero(n)))) {
-            sans.add(String(i));
-            sans.add(String(X.numero(n)));
+          const sans = new Set(exclure.map(String)), P = (await M.lireEtat()).paires || {}, tous = exclure.some((x) => X.estApimo(x)) ? await apimo.tousLesBiens().catch(() => []) : [];
+          for (const x of exclure) if (X.estApimo(x)) {
+            const a = tous.find((b) => b.id === Number(x)), i = P[X.brut(x)] || a && (await relier(a).catch(() => ({}))).immo;
+            if (i) sans.add(String(i));
+          } else {
+            const n = inverse(P, x);
+            if (n) sans.add(String(X.numero(n)));
           }
           const [I, A] = await Promise.all([immo.biensCorrespondants(q, { max, dossier, exclure: [...sans].filter((x) => !X.estApimo(x)) }), apimo.biensCorrespondants(q, { max: max + 5, exclure: [...sans] }).catch(() => [])]);
-          const deImmo = (await reunir(I, [])).filter((b) => !b.apimo || b.statut === "EnCours" && b.transaction === "vente"), connus = new Set(deImmo.map((b) => b.apimo).filter(Boolean));
+          const deImmo = (await reunir(I, [])).filter((b) => !sans.has(String(b.id)) && (!b.apimo || b.statut === "EnCours" && b.transaction === "vente")), connus = new Set(deImmo.map((b) => b.apimo).filter(Boolean));
           const deApimo = (await Promise.all(A.filter((a) => !connus.has(a.apimo)).slice(0, max).map((a) => presenter(a).catch(() => null)))).filter((b) => b && !sans.has(String(b.id)));
           const out = [];
           for (let k = 0; out.length < max && (k < deImmo.length || k < deApimo.length); k++) for (const b of [deImmo[k], deApimo[k]]) if (b && out.length < max && !out.some((x) => String(x.id) === String(b.id))) out.push({ ...b, photos: (b.photos || []).slice(0, 10) });
@@ -98223,11 +98237,11 @@ var require_deux = __commonJS({
         contact: (id) => de(id).contact(id),
         suivis: async (id) => {
           if (!X.estApimo(id)) return immo.suivis(id);
-          const P = await liens();
-          return (await apimo.suivis(id)).flatMap((s) => {
-            const i = P[X.brut(s.bien)];
+          const l = await apimo.suivis(id), tous = l.length ? await apimo.tousLesBiens().catch(() => []) : [], P = (await M.lireEtat()).paires || {};
+          return (await Promise.all(l.map(async (s) => {
+            const n = X.brut(s.bien), a = tous.find((b) => b.apimo === n), i = P[n] || a && (await relier(a).catch(() => ({}))).immo;
             return i ? [{ ...s, bien: String(i) }, s] : [s];
-          });
+          }))).flat();
         },
         creerContact: ({ logiciel: l, utilisateur, ...d }) => l === "apimo" ? apimo.creerContact({ ...d, utilisateur }) : immo.creerContact(d),
         majContact: (id, p) => de(id).majContact(id, p),
@@ -98251,13 +98265,14 @@ var require_deux = __commonJS({
             return { id: contactId, confirme: true, sans_lien: true };
           }
           if (!X.estApimo(bienId)) return immo.lierBien(contactId, bienId);
-          const p = (await paires())[X.brut(bienId)];
+          const a = (await apimo.tousLesBiens()).find((b) => b.id === Number(bienId)), p = a ? (await relier(a, { frais: true })).immo : ((await M.lireEtat()).paires || {})[X.brut(bienId)];
           if (p) return immo.lierBien(contactId, p);
           throw Object.assign(new Error("ce bien n'existe que dans Apimo : la fiche Immofacile du contact ne peut pas y \xEAtre reli\xE9e"), { permanent: true });
         },
         catalogue: async function* (o) {
           for await (const lot of immo.catalogue(o)) yield await Promise.all(lot.map((i) => completer(i)));
         },
+        relierBiens,
         /* Où écrire ce lead ? Rend { crm, dos, logiciel, adapter } : la vue pour chercher la personne, le dossier sans la fiche de l'autre logiciel, et le plan complété. */
         pourBien: (bien, dos) => {
           if (!bien) {
@@ -99929,6 +99944,10 @@ var require_catalogue = __commonJS({
         return { ok: true, n, complet: !depuis, message: etat };
       }, { attente_ms: 1e3 });
     };
+    var relierApimo = async () => {
+      const { client } = await crmDuClient("ombre");
+      return client.relierBiens ? client.relierBiens() : void 0;
+    };
     var evenementBien = async (type, id) => {
       const t = await tables();
       if (/DELETE/i.test(type)) {
@@ -99981,7 +100000,7 @@ var require_catalogue = __commonJS({
         tousLesBiens: async () => biens
       };
     };
-    module2.exports = { synchroniser, evenementBien, avecCatalogue, biensLocaux, fictifsParReference, enregistrerBiens, bienFrais, oublier };
+    module2.exports = { synchroniser, relierApimo, evenementBien, avecCatalogue, biensLocaux, fictifsParReference, enregistrerBiens, bienFrais, oublier };
   }
 });
 
@@ -101275,7 +101294,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.35.0",
+      version: "2.35.1",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
@@ -105066,15 +105085,17 @@ var require_leads_solution = __commonJS({
           "reprise-crm-automatique.json",
           async () => {
             const T = require_taches();
-            const rapport = await T.reprendreCrm();
-            rapport.mails_sans_lead = await T.reprendreMails(40).catch((e) => ({ erreur: String(e.message || e).slice(0, 200) }));
+            const erreurDe = (e) => ({ erreur: String(e.message || e).slice(0, 200) });
+            const apimo = await require_catalogue().relierApimo().catch(erreurDe);
+            const rapport = { ...await T.reprendreCrm(), ...apimo ? { apimo } : {} };
+            rapport.mails_sans_lead = await T.reprendreMails(40).catch(erreurDe);
             const jours = p.jours_envoi === void 0 || p.jours_envoi === "" ? 3 : +p.jours_envoi;
             if (jours > 0) {
               rapport.envois = await T.envoyerDevenusPrets({ jours, mails: rapport.mails_sans_lead.mails });
               rapport.emails_envoyes = rapport.envois.leads_envoyes.length;
             }
             rapport.envois_en_echec = await require_envois().reprendre(50);
-            if (rapport.candidats || rapport.envois && rapport.envois.a_envoyer || rapport.envois_en_echec.repris || rapport.mails_sans_lead.a_reprendre) {
+            if (rapport.candidats || rapport.envois && rapport.envois.a_envoyer || rapport.envois_en_echec.repris || rapport.mails_sans_lead.a_reprendre || apimo && (apimo.cherches || apimo.erreur)) {
               const File = require("@saltcorn/data/models/file");
               await File.from_contents("reprise-crm-automatique.json", "application/json", JSON.stringify(rapport, null, 1), ctx.user && ctx.user.id, 1);
             }

@@ -20,8 +20,8 @@ const monde = () => {
     if (genre === "deux") { A.push(a); I.push(fiche({ id: 61000001 + i, reference: `${ref}_${ref}`, prix })); B.push({ genre, ref: pris([ref, `${ref}_${ref}`]), prix, ville, cp, id: 61000001 + i, dans: "apimo" }); }
     if (genre === "apimo") { A.push(a); B.push({ genre, ref, prix, ville, cp, id: 15e8 + n, dans: "apimo" }); }
     if (genre === "immo") { I.push(fiche({ id: 61000001 + i, reference: `${ref}_${ref}`, prix })); B.push({ genre, ref: `${ref}_${ref}`, prix, ville, cp, id: 61000001 + i, dans: "immo" }); }
-    if (genre === "autre") { I.push(fiche({ id: 62000001 + i, reference: "4567" + i, agence_id: 5002, negociateur_id: 502, prix })); B.push({ genre, ref: "4567" + i, prix, ville, cp, id: 62000001 + i, dans: "immo" }); }
-    if (genre === "repris") { A.push(a); I.push(fiche({ id: 62000001 + i, reference: ref, agence_id: 5002, negociateur_id: 502, prix })); B.push({ genre, ref, prix, ville, cp, id: 62000001 + i, dans: "immo", mandat: "2026-10-0" + (1 + i) }); }
+    if (genre === "autre") { I.push(fiche({ id: 62000001 + i, reference: "4567" + i, agence_fiche: 5002, negociateur_id: 502, prix })); B.push({ genre, ref: "4567" + i, prix, ville, cp, id: 62000001 + i, dans: "immo" }); }
+    if (genre === "repris") { A.push(a); I.push(fiche({ id: 62000001 + i, reference: ref, agence_fiche: 5002, negociateur_id: 502, prix })); B.push({ genre, ref, prix, ville, cp, id: 62000001 + i, dans: "immo", mandat: "2026-10-0" + (1 + i) }); }
   }
   if (!A.length) { A.push(bien({ id: 700099, reference: "AILLEURS9" })); }   // Apimo n'est jamais vide en vrai
   const S = faux({ biens: A }), W = fauxImmo({ biens: I, mandats: Object.fromEntries(B.filter((b) => b.mandat).map((b) => [b.id, b.mandat])) });

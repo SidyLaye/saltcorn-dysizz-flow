@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 2.35.1
+
+### Corrigé
+- Leads et bot, Apimo : un bien présent dans les deux logiciels n'était pas reconnu. La fiche d'Immofacile donne son agence dans un champ qui n'était pas lu, et la liste des biens d'une agence n'existe pas (le filtre est accepté, sans effet). Chaque bien d'Apimo est maintenant cherché dans Immofacile par sa référence exacte, et le lien trouvé est gardé. Pour un bien présent seulement dans Immofacile, le choix de l'agence d'un lead ne change pas.
+
+### Ajouté
+- Leads : la reprise horaire relie en arrière-plan les biens d'Apimo pas encore cherchés dans Immofacile, avec le compte dans le rapport (`apimo` : biens, reliés, absents, restants). Ni un lead ni le bot n'attend cette recherche.
+
 ## 2.35.0
 
 ### Ajouté

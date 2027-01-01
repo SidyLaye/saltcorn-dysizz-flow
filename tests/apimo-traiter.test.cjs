@@ -27,7 +27,7 @@ const passer = async (t, m, conf = CONF) => {
   assert.deepEqual([t.A.contacts.length, t.A.actions.length, t.A.demandes.length, t.dossiers.liste.length], [1, 1, 1, 1]); assert.equal(t.I.ecritures().length, 0);
 
   /* 2. la même personne sur un bien d'une autre agence : fiche dans Immofacile, dossier à part, chacun garde la sienne */
-  t.I.biens.push(fiche({ id: 62000001, reference: "45678", agence_id: 5002, negociateur_id: 502, prix: 850000 })); r = await passer(t, mail("45678")); assert.ok(r.ok, JSON.stringify(r.ex.resultats)); assert.deepEqual([r.d.bien.id, r.d.contact.logiciel, r.d.agence.id], [62000001, "immofacile", "5002"]); assert.match(r.d.contact.trace.join(), /déjà connue dans Apimo/);
+  t.I.biens.push(fiche({ id: 62000001, reference: "45678", agence_fiche: 5002, negociateur_id: 502, prix: 850000 })); r = await passer(t, mail("45678")); assert.ok(r.ok, JSON.stringify(r.ex.resultats)); assert.deepEqual([r.d.bien.id, r.d.contact.logiciel, r.d.agence.id], [62000001, "immofacile", "5002"]); assert.match(r.d.contact.trace.join(), /déjà connue dans Apimo/);
   assert.deepEqual([t.I.contacts.length, t.I.liens.length, t.I.recherches.length, t.I.consentements.length, t.I.rgpd.length], [1, 1, 1, 1, 1]); assert.equal(t.I.recherches[0].ville_id, undefined); assert.equal(t.A.contacts.length, 1);
   await passer(t, mail("45678")); r = await passer(t, mail("V12")); assert.ok(r.ok); assert.deepEqual([t.I.contacts.length, t.I.recherches.length, t.A.contacts.length, t.A.demandes.length, t.dossiers.liste.length], [1, 1, 1, 1, 2]); assert.equal(r.d.contact.id, N(t.A.contacts[0].id));
 
@@ -75,7 +75,7 @@ const passer = async (t, m, conf = CONF) => {
   assert.deepEqual([await provenance({ lbc_site: 78, leboncoin: 77 }, lbc), await provenance({ leboncoin: 77 }, lbc), await provenance({ autre: 5 }, lbc)], [78, 77, undefined]);
 
   /* référence courte sans aucun fait, portée aussi par une autre agence : celle dont la boîte a reçu le mail */
-  t = monter({ immo: { biens: [fiche(), fiche({ id: 62000008, reference: "V12", agence_id: 5002, prix: 100000, ville: "Ailleurs", code_postal: "33000" })] } });
+  t = monter({ immo: { biens: [fiche(), fiche({ id: 62000008, reference: "V12", agence_fiche: 5002, prix: 100000, ville: "Ailleurs", code_postal: "33000" })] } });
   const boites = { ...CONF, agences: [{ ...CONF.agences[0], boites: ["essai@agence.example"] }, { ...CONF.agences[1], boites: ["autre@agence.example"] }] };
   const recu = async (destinataire, conf = boites) => (await T.etapeBien({ extraction: { nature: "lead", bien: { reference: "V12" }, destinataire }, fil: { cles: { references: ["V12"] }, messages: [] }, alertes: [], motifs: [] }, t.crm, conf)).bien.id;
   assert.deepEqual([await recu('"essai agence.example" <Essai@agence.example>'), await recu("autre@agence.example"), await recu("info@reseau.example"), await recu(null), await recu("essai@agence.example", CONF)], [61000001, 62000008, 62000008, 62000008, 62000008]);
