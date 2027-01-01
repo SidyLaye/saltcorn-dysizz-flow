@@ -102,6 +102,10 @@ const variantes = (ref, suffixes = SUFFIXES) => {
   const out = [];
   const add = (valeur, etape, min) => { if (valeur && valeur.length >= 2 && !out.some((x) => x.valeur.toLowerCase() === valeur.toLowerCase())) out.push({ valeur, etape, min }); };
   add(r, "reference_complete", 0);
+  /* référence double collée par un portail : « 11811181 » sur Leboncoin = « 1181_1181 » dans Immofacile (01/01/2027) ; trois caractères au
+     moins (« 1515 » est une vraie référence), et la référence telle qu'écrite est toujours cherchée avant */
+  const colle = /^([a-z0-9]{3,})\1$/i.exec(r);
+  if (colle) add(`${colle[1]}_${colle[1]}`, "reference_complete", 0);
   /* seulement une référence courte de l'agence (« 33074 », « AC28925 ») : pas les identifiants composés des portails */
   if (/^[a-z0-9]{2,10}$/i.test(r)) for (const sfx of suffixes || []) if (sfx) add(`${r}-${sfx}`, "reference_suffixe", 1);
   const seg = r.split(/[_\-/.\s|:]+/).filter(Boolean);

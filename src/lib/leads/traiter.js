@@ -13,6 +13,7 @@ const { rapprocher } = require("./rapprochement");
 const { resoudreContact, completer } = require("./contact");
 const { destinataires } = require("./routage");
 const C = require("./conversation");
+const Passage = require("./passage");
 
 const NATURES_LEAD = ["lead", "relance", "recherche", "estimation", "direct"];
 /* Formulaire rempli par un robot (19/10 : un scanner de sécurité a envoyé 270 fois le formulaire du site, nom « pHqghUme »,
@@ -133,7 +134,7 @@ const etapeLire = async (mail, conf = {}, opts = {}) => {
   const cles = C.cles(r, conv.texte, conf);
   const connus = opts.dossiers ? await opts.dossiers.trouver(cles).catch(() => []) : [];
   const d = { extraction: r, ...vide(), role: conv.role, fil: { cles, messages: conv.messages, dossiers_connus: connus.length }, date_mail: dateDuMail(mail),
-    interne: { connus, texte_mail: [mail.objet, mail.expediteur, require("./texte").texteMail({ texte: mail.texte, html: mail.html })].filter(Boolean).join("\n").slice(0, 20000) } };
+    interne: { connus, ...(opts.passe ? { passe: opts.passe } : {}), texte_mail: [mail.objet, mail.expediteur, require("./texte").texteMail({ texte: mail.texte, html: mail.html })].filter(Boolean).join("\n").slice(0, 20000) } };
   const fin = () => { d.fin = true; d.duree_ms = Date.now() - t0; return d; };
 
   /* Message de l'équipe : jamais un lead. On l'ajoute au dossier s'il existe (réponse au prospect). */
@@ -355,7 +356,8 @@ const etapeContact = async (d, crm, conf = {}) => {
     }
     if (Object.keys(patch).length) d.actions.push({ op: "majContact", id: rc.contact.id, donnees: patch });
   }
-  const nouveauBien = rbBien && (rc.action === "creer" ||
+  const passe = (d.interne && d.interne.passe) || {};
+  const nouveauBien = rbBien && (passe.relier || rc.action === "creer" ||
     (dos && rc.contact && String(dos.contact_id || "") !== String(rc.contact.id)) ||
     !(dos && String(dos.bien_id) === String(rbBien.id)));
   if (ok && actif.suivi && nouveauBien) d.actions.push({ op: "lierBien", bien: rbBien.id });
@@ -365,11 +367,14 @@ const etapeContact = async (d, crm, conf = {}) => {
     const memeContact = dos && rc.contact && String(dos.contact_id) === String(rc.contact.id);
     const projetValide = dos && dos.recherche_id && memeContact &&
       (!recherchesRelues || recherchesRelues.some(p => String(p.id) === String(dos.recherche_id)));
-    if (dos && dos.recherche_id && !projetValide) {
+    /* recherche partie sans réponse au passage précédent : si elle est arrivée, on la reprend au lieu d'en créer une autre */
+    const retrouvee = !projetValide && passe.recherche_perdue && cote.logiciel !== "apimo" ? Passage.rechercheDeja(recherchesRelues, comment) : null;
+    if (retrouvee) d.dossier.recherche_id = retrouvee.id;
+    else if (dos && dos.recherche_id && !projetValide) {
       d.alertes.push("ancien projet absent de la fiche CRM du contact : nouveau projet pour cette demande");
       d.dossier.recherche_id = null;
     }
-    if (projetValide) { if (comment) d.actions.push({ op: "majRecherche", id: dos.recherche_id, donnees: { comment } }); }
+    if (projetValide || retrouvee) { if (comment) d.actions.push({ op: "majRecherche", id: retrouvee ? retrouvee.id : dos.recherche_id, donnees: { comment } }); }
     else {
       const cr = criteresProjet(r, rbBien, conf.marges_projet);
       if (cr) {
@@ -387,7 +392,7 @@ const etapeContact = async (d, crm, conf = {}) => {
       }
     }
   }
-  if (ok && actif.action && conf.action_lead && r.message) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" — ").slice(0, 4000), date: d.date_mail || null } });
+  if (ok && actif.action && conf.action_lead && r.message && !passe.action_faite) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" — ").slice(0, 4000), date: d.date_mail || null } });
   if (cote.adapter) d.actions = cote.adapter(d.actions, { negociateur: negoFinal, portail: r.portail, origine: (d.origine || {}).code });
   d.duree_ms = (d.duree_ms || 0) + Date.now() - t0;
   return d;

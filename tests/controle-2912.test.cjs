@@ -154,7 +154,7 @@ test("les mails repris par la passe sont signalés à l'envoi", async () => {
 });
 
 /* 7 */
-test("création de contact sans réponse du CRM : reprise à l'heure suivante (il refuse les doublons) ; toute autre écriture sans réponse reste à vérifier", async () => {
+test("écriture sans réponse du CRM : reprise à l'heure suivante quand rien ne peut être fait deux fois ; l'alerte RGPD « non exposée » n'empêche plus la reprise des autres échecs", async () => {
   const conf = require("../src/lib/leads/tables/conf"), schema = require("../src/lib/leads/tables/schema"), dossier = require("../src/lib/leads/tables/dossier");
   const vrais = [conf.reglages, schema.tables, dossier.traiterMail], inconnu = "Immofacile POST /x : résultat d'écriture inconnu, vérifier avant reprise";
   const lead = (id, op, erreur, contact = null) => ({ id, mail_id: 100 + id, mode: "reel", nature: "lead", bien_crm: "1", contact_crm: contact, recu_le: ilya(120 * MIN), statut: "pret", dossier: JSON.stringify({ execution: { resultats: [{ op, fait: false, erreur }] } }) });
@@ -164,9 +164,13 @@ test("création de contact sans réponse du CRM : reprise à l'heure suivante (i
   /* Apimo : chaque écriture est vérifiée avant d'être refaite (rien en double) ; un message d'historique ou une recherche modifiée restent à vérifier */
   const perdu = "Apimo PUT /agencies/{id}/contacts/{id} : résultat d'écriture inconnu, vérifier avant reprise";
   ["lierBien", "creerRecherche", "ajouterConsentement", "majContact", "ajouterAction", "majRecherche"].forEach((op, i) => L.push(lead(10 + i, op, perdu, "1500000009")));
+  /* l'alerte « non exposée » est sur presque tous les leads : seule, rien à reprendre ; avec un vrai échec, il est repris */
+  const alerte = { op: "confirmerRgpd", fait: false, erreur: "consentement RGPD relu et confirmé ; confirmation conformity non exposée par Immofacile : à vérifier sur la fiche" };
+  const avec = (id, ...r) => ({ ...lead(id, "x", "x", "9"), dossier: JSON.stringify({ execution: { resultats: [alerte, ...r.map(([op, erreur]) => ({ op, fait: false, erreur }))] } }) });
+  L.push(avec(20), avec(21, ["lierBien", "liaison du contact au bien non confirmée par relecture Immofacile"]), avec(22, ["lierBien", inconnu]), avec(23, ["majContact", inconnu], ["ajouterConsentement", inconnu]), avec(24, ["ajouterAction", inconnu]), avec(26, ["majRecherche", inconnu]), avec(25, ["lierBien", "HTTP 502"], ["confirmerRgpd", "contact déclaré non conforme dans Immofacile"]));
   const repris = [];
   conf.reglages = async () => ({ mode: "reel" }); schema.tables = async () => ({ leads: { getRow: async () => ({ contact_crm: "9", dossier: "{}" }) } }); dossier.traiterMail = async (id) => { repris.push(id); };
   reponse = (sql, p) => (/recu_le >= \$1/.test(sql) ? L.filter((l) => l.recu_le >= p[0] && l.recu_le < p[1]) : []);
-  try { const r = await taches.reprendreCrm(); assert.deepEqual(repris.sort(), [101, 104, 110, 111, 112, 113]); assert.equal(r.emails_envoyes, 0); }
+  try { const r = await taches.reprendreCrm(); assert.deepEqual(repris.sort(), [101, 102, 103, 104, 107, 110, 111, 112, 113, 121, 122, 123, 126]); assert.equal(r.encore_en_echec.length, 0); assert.equal(r.emails_envoyes, 0); }
   finally { [conf.reglages, schema.tables, dossier.traiterMail] = vrais; }
 });

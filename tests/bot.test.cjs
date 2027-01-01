@@ -32,6 +32,8 @@ const QUAND = new Date("2026-10-13T10:00:00Z");
   assert.strictEqual(c.enseigne_bien, "", "agence inconnue : pas d'enseigne");
   const cEns = B.contexte({ dossier, bien: { ...BIEN, agence_id: 7 }, conf: { ...CONF, agences: [{ id: 7, nom: "ARIEG’IMMO FOIX" }] }, quand: QUAND });
   assert.strictEqual(cEns.enseigne_bien, "Arieg'Immo"); assert.ok(!/FOIX/i.test(JSON.stringify(cEns)), "ni la ville ni le nom complet de l'agence");
+  /* Immofacile ne donne l'agence que dans « manufacturers_id » (agence_fiche) : elle passe avant */
+  for (const ag of [{ agence_id: null, agence_fiche: 7 }, { agence_id: 8, agence_fiche: "7" }]) assert.strictEqual(B.contexte({ dossier, bien: { ...BIEN, ...ag }, conf: { ...CONF, agences: [{ id: 7, nom: "ARIEG’IMMO FOIX" }, { id: 8, nom: "AGENCE HAMILTON PARIS" }] }, quand: QUAND }).enseigne_bien, "Arieg'Immo");
   assert.deepStrictEqual(["VAN DEN BERG IMMOBILIER BY AGENCE HAMILTON", "SELECTION TOIT2REVE CAMBO LES BAINS", "AGENCE HAMILTON PARIS", "SELECTION HABITAT FIGEAC", "MVP TRANSACTIONS BY SELECTION MED", "SELECTION OCEAN BIARRITZ", "Agence Exemple"].map(B.enseigneDe),
     ["Van Den Berg Immobilier", "Toit 2 Rêve", "Agence Hamilton", "Selection Habitat", "Selection Med", "Selection Ocean", ""]);
   assert.ok(!/Pradines|46090|rue du Test|777|honoraires/.test(JSON.stringify(c)), "rien de privé dans le contexte");

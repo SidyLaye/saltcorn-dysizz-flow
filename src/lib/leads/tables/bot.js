@@ -115,7 +115,7 @@ const fichePrete = async (dossier, langue) => { const [f] = await fichesDe(cleFi
    Page HTML imprimée par Gotenberg (Chromium). images : photos déjà réduites, partagées entre les deux langues. */
 const donneesPdf = ({ bien, dossier, R, conf }) => {
   const { personne } = B.quiRecoit(dossier.negociateur || (bien && bien.negociateur_id), conf, bien, new Date());
-  return { urls: R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [], agence: (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id)),
+  return { urls: R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [], agence: B.agenceDuBien(bien, conf),
     contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email } };
 };
 const donneesModele = (bien, langue, pdf) => require("../fiche-modele").donneesFiche(bien, { langue, photos: pdf.urls, agence: pdf.agence, contact: pdf.contact });

@@ -119,6 +119,9 @@ const ENSEIGNES = [[/van\s*den\s*berg/i, "Van Den Berg Immobilier"], [/toit\s*2\
   [/s[eé]lection\s+med|mvp\s+transactions/i, "Selection Med"], [/s[eé]lection\s+s[eé]n[eé]gal/i, "Selection Senegal"]];
 const enseigneDe = (nom) => { const t = String(nom || ""); const e = ENSEIGNES.find(([re]) => re.test(t)); return e ? e[1] : ""; };
 
+/* l'agence du bien, pour la fiche et la question ci-dessus : celle de la fiche du CRM (Immofacile ne la donne que là), sinon celle déjà connue */
+const agenceDuBien = (bien, conf) => ((conf && conf.agences) || []).find((a) => bien && String(a.id) === String(bien.agence_fiche ?? bien.agence_id));
+
 /* Réponse au bot quand une conversation commence. etat = { optout, fiche, ouverture, statut } */
 const contexte = ({ dossier, lead, bien, photos = [], contact = null, conf, reglages: R = {}, etat = {}, quand }) => {
   if (!dossier) return { inconnu: true, optout: !!etat.optout };
@@ -129,7 +132,7 @@ const contexte = ({ dossier, lead, bien, photos = [], contact = null, conf, regl
     dossier_id: dossier.id || null,
     prenom: majuscule(c.prenom || dossier.prenom || (contact && contact.prenom)),
     entite: R.entite || "",
-    enseigne_bien: enseigneDe(((conf && conf.agences) || []).find((a) => bien && String(a.id) === String(bien.agence_id))?.nom),
+    enseigne_bien: enseigneDe(agenceDuBien(bien, conf)?.nom),
     source: dossier.portail || "",
     negociateur: personne ? { prenom: "", nom: personne.nom } : null,
     /* photos : seulement celles du dossier d'images choisi par le client (réglage « photos »), 10 au plus (un carrousel WhatsApp) */
@@ -369,4 +372,4 @@ const blocsFiche = (bien, quand = new Date(), langue = "fr", photos = [], contac
   return out;
 };
 
-module.exports = { enseigneDe, RENVOIS, CHAMPS_PUBLICS, cartesPourBot, enVente, bienPublic, annonce, dejaConnu, nettoyer, tel9, quiRecoit, contexte, plan, lignes, texteScores, mailEquipe, alerteNego, blocsFiche, majuscule, nomVille };
+module.exports = { enseigneDe, agenceDuBien, RENVOIS, CHAMPS_PUBLICS, cartesPourBot, enVente, bienPublic, annonce, dejaConnu, nettoyer, tel9, quiRecoit, contexte, plan, lignes, texteScores, mailEquipe, alerteNego, blocsFiche, majuscule, nomVille };

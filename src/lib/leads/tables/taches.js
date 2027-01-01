@@ -40,13 +40,17 @@ const retention = async () => {
   return { effaces: r.rowCount || 0 };
 };
 
-/* Création de contact restée sans réponse du CRM (panne du 12 au 14/12 : 13 leads jamais repris). Elle se rejoue sans risque :
-   le contact est d'abord cherché, et la création demande au CRM de refuser un doublon (« check_duplicate », même e-mail ou
-   même téléphone) ; rien d'autre n'a été écrit, le traitement s'arrête à cette étape. Les autres écritures sans réponse
-   restent à vérifier à la main. Chez Apimo, la liaison, la recherche, le consentement et la fiche se rejouent aussi : notre code
-   relit d'abord ce qui existe (crm/apimo.js), ou réécrit la même valeur. */
-const REJOUABLE_APIMO = new Set(["lierBien", "creerRecherche", "ajouterConsentement", "majContact"]);
-const rejouableSansReponse = (e) => /résultat d'écriture inconnu/i.test(e.erreur) && (e.op === "creerContact" || (REJOUABLE_APIMO.has(e.op) && /^Apimo /.test(e.erreur)));
+/* Écriture restée sans réponse du CRM : rejouée quand rien ne peut être fait deux fois. Contact : cherché d'abord, et le CRM
+   refuse un doublon (« check_duplicate »). Lien avec le bien : le CRM répond « déjà suivi » (409). Consentement : la fiche est
+   relue avant. Fiche du contact : même valeur réécrite. Recherche : retrouvée par sa conversation (passage.js ; crm/apimo.js chez
+   Apimo). Immofacile seulement : RGPD relu avant, commentaire de recherche remplacé par le même. Une ligne d'historique, elle,
+   ne se retrouve pas : à vérifier à la main. */
+const REJOUABLE = new Set(["creerContact", "lierBien", "creerRecherche", "ajouterConsentement", "majContact"]), REJOUABLE_IMMO = new Set(["confirmerRgpd", "majRecherche"]);
+const rejouableSansReponse = (e) => /résultat d'écriture inconnu/i.test(e.erreur) && (REJOUABLE.has(e.op) || (REJOUABLE_IMMO.has(e.op) && /^Immofacile /.test(e.erreur)));
+/* « conformity non exposée » : Immofacile ne montre pas cette case, l'alerte est sur presque tous les leads et un second
+   passage n'y change rien. Seule, rien à reprendre ; elle n'empêche pas de reprendre un vrai échec. */
+const vraisEchecs = (l) => l.filter((e) => !/non exposée/i.test(e.erreur));
+const aReprendre = (l) => (!l.length || vraisEchecs(l).length > 0) && !l.some((e) => /inconnu|ambigu|déclaré non conforme/i.test(e.erreur) && !rejouableSansReponse(e));
 const reprendreCrm = async () => {
   const { reglages } = require("./conf");
   if ((await reglages()).mode !== "reel") return { repris: 0 };
@@ -55,7 +59,7 @@ const reprendreCrm = async () => {
   const fin = new Date(Date.now() - 10 * 60000), debut = new Date(Date.now() - 7 * 864e5);
   const key = S() + ":" + require("./schema").prefixe();
   const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin)
-    .filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !rejouableSansReponse(e)))
+    .filter((x) => aReprendre(echecsCrm(x)))
     .sort((a,b) => Number(a.id)-Number(b.id));
   const curseur = CURSEURS_CRM.get(key) || 0;
   const rows = [...candidats.filter(x=>Number(x.id)>curseur), ...candidats.filter(x=>Number(x.id)<=curseur)].slice(0,25);
@@ -64,7 +68,7 @@ const reprendreCrm = async () => {
     try {
       await require("./dossier").traiterMail(row.mail_id);
       const actuel = await (await tables()).leads.getRow({ mail_id: row.mail_id });
-      if (echecsCrm(actuel).length || !actuel.contact_crm) rapport.encore_en_echec.push(row.id);
+      if (vraisEchecs(echecsCrm(actuel)).length || !actuel.contact_crm) rapport.encore_en_echec.push(row.id);
       else rapport.repris++;
     } catch (e) { rapport.erreurs.push({ lead_id: row.id, erreur: String(e.message || e).slice(0, 220) }); }
     CURSEURS_CRM.set(key, Number(row.id));

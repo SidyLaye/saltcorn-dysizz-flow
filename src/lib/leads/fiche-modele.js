@@ -161,7 +161,7 @@ const donneesFiche = (bien, { langue = "fr", photos = [], contact = {}, agence =
     }
   }
   const jour = quand.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" });
-  const nomAgence = agence && agence.nom ? String(agence.nom).toLowerCase().replace(/(^|[\s'’-])(\p{L}+)/gu, (_, s, w) => s + (s && /^(sur|sous|de|des|du|la|le|les|en|et|d|l|by)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).replace(/^Selection /, "Sélection ") : "";
+  const nomAgence = agence && agence.nom ? String(agence.nom).replace(/[\s*]+$/, "").toLowerCase().replace(/(^|[\s'’-])(\p{L}+)/gu, (_, s, w) => s + (s && /^(sur|sous|de|des|du|la|le|les|en|et|d|l|by)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).replace(/^Selection /, "Sélection ") : "";
   const [titreCouv, sousTitre] = couper(titre);
   return { langue: en ? "en" : "fr", lieu, titre, titreCouv, sousTitre, accroche, prix, stats, paragraphes, atouts, carac: g, dpe, groupes,
     photos: (photos || []).filter((u) => /^(https:\/\/|data:image\/)/.test(String(u))).slice(0, 37), jour,

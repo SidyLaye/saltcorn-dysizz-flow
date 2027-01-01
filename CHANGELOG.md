@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 2.35.2
+
+### Corrigé
+- Leads : une référence double collée par un portail (« 11811181 » pour « 1181_1181 ») est reconnue. La référence telle qu'écrite est toujours cherchée avant ; rien ne change pour les vraies références courtes comme « 1515 ».
+- Bot et fiche PDF : l'agence d'un bien d'Immofacile est lue (elle n'est donnée que dans `manufacturers_id`) et gardée avec le bien. Son nom paraît sur la carte du négociateur, et le bot sait répondre à « vous êtes bien telle agence ? ». Le choix de l'agence d'un lead ne change pas.
+- Fiche PDF : l'étoile finale d'un nom d'agence dans le CRM ne s'imprime plus.
+- Immofacile, biens suivis d'un contact : la liste est lue en entier, par curseur (`page` est ignoré par l'API et rendait toujours la même page). Un contact de plus de 100 biens n'était jamais « confirmé », alors que le lien existait.
+- Immofacile : un lien ou une réaffectation pas encore visible est relu jusqu'à trois fois (moins de 6 secondes, seulement dans ce cas) avant d'être noté « non confirmé ». Rien n'est réécrit.
+- Leads : un lien contact-bien raté, ou prévu sur un lead d'abord « à vérifier », est redemandé au passage suivant. Le dossier connaissait déjà le bien et le lien n'était plus jamais fait.
+- Leads, reprise horaire : l'alerte « conformity non exposée », présente sur presque tous les leads d'Immofacile, n'empêche plus de reprendre les autres échecs. Seule, elle ne déclenche toujours aucune reprise.
+- Leads, reprise horaire : les écritures Immofacile restées sans réponse sont reprises quand rien ne peut être fait deux fois (lien, fiche du contact, consentement, RGPD, recherche). Une recherche déjà arrivée est retrouvée par sa conversation au lieu d'être créée en double. Une ligne d'historique sans réponse reste à vérifier à la main.
+
 ## 2.35.1
 
 ### Corrigé

@@ -55,9 +55,9 @@ Module._load = function (req, parent, ...rest) {
   if (req.startsWith("@saltcorn/")) return class {};
   return orig.call(this, req, parent, ...rest);
 };
-let JOURNAL_PANNE = false;
+let JOURNAL_PANNE = false; const PAGES = [];   // pages HTML envoyées à l'impression
 let GOTENBERG = 0, GOTENBERG_LENT = 0, GOTENBERG_PANNE = false;   // fiche sur le modèle de Sidy (12/11) : Gotenberg imprime la page HTML (simulé : un petit PDF), hors des appels à Meta
-global.fetch = async (url, o) => { if (/gotenberg/.test(url)) { GOTENBERG++; if (GOTENBERG_LENT) await new Promise((r) => setTimeout(r, GOTENBERG_LENT)); if (GOTENBERG_PANNE) throw new Error("Gotenberg arrêté"); return { ok: true, arrayBuffer: async () => Buffer.from("%PDF-1.7 essai") }; }
+global.fetch = async (url, o) => { if (/gotenberg/.test(url)) { GOTENBERG++; const page = o.body && o.body.get && (o.body.get("files") || null); if (page && page.text) PAGES.push(await page.text()); if (GOTENBERG_LENT) await new Promise((r) => setTimeout(r, GOTENBERG_LENT)); if (GOTENBERG_PANNE) throw new Error("Gotenberg arrêté"); return { ok: true, arrayBuffer: async () => Buffer.from("%PDF-1.7 essai") }; }
   const corpsMeta = typeof o.body === "string" ? JSON.parse(o.body) : {};
   meta.push({ url, to: corpsMeta.to || null, modele: corpsMeta.template ? corpsMeta.template.name : null, langue: corpsMeta.template ? corpsMeta.template.language.code : null, corps: corpsMeta, entetes: o.headers || {} });
   if (/wa-bot-events$/.test(url) && JOURNAL_PANNE) throw new Error("journal indisponible");
@@ -251,6 +251,22 @@ const sortie = (code, plus = {}) => ({ type: "sortie", noeud: "TB3", quand: "202
     await repondre("fiche", { telephone: "33633334444", numero_bot: "789" });
     assert.ok(meta.slice(n1).length && meta.slice(n1).every((m) => /\/123\//.test(m.url)), "numéro inconnu du bot : numéro principal, jamais un numéro étranger");
     meta.length = 0;   // le test suivant compte ses propres envois
+  }
+  /* agence d'un bien Immofacile (Sidy, 01/01/2027) : sur la carte du négociateur et dans la réponse à « vous êtes bien X ? », que le bien soit
+     lu dans le CRM ou repris de l'application */
+  {
+    const BOTa = BOT, CONFa = CONF.agences; CONF.agences = [{ id: "5001", nom: "AGENCE HAMILTON ESSAI*" }, { id: "5002", nom: "SELECTION HABITAT ESSAI" }];
+    BOT = { ...BOT, numeros_essai: { ...BOT.numeros_essai, 33633335555: { reference: "30123" } } }; CRM_CHANGE[99] = { ...(CRM_CHANGE[99] || {}), agence_id: null, agence_fiche: 5001 }; T.biens.L.length = 0; PAGES.length = 0;
+    const tel = { telephone: "33633335555" }, lue = async () => (await repondre("contexte", tel)).enseigne_bien;
+    assert.equal(await lue(), "Agence Hamilton", "lu dans le CRM"); assert.equal(T.biens.L.find((l) => l.crm_id === "99").agence, "5001", "gardé avec le bien");
+    const n = LECTURES; assert.equal(await lue(), "Agence Hamilton", "repris de l'application"); assert.equal(LECTURES, n, "sans relire le CRM");
+    await repondre("fiche", tel); await enFondFini(); assert.ok(PAGES.length >= 2 && PAGES.every((p) => /<div class="agence">Agence Hamilton Essai<\/div>/.test(p)), "nom de l'agence sur la carte du négociateur");
+    /* le choix de l'agence d'un lead ne change pas : un vrai bien repris de l'application la donne à part ; un bien d'essai garde la sienne */
+    const cat = require("../src/lib/leads/tables/catalogue"); T.reglages.L[0].catalogue_synchro_le = new Date(); cat.oublier();
+    const local = (await cat.biensLocaux()).find((b) => String(b.id) === "99"); assert.deepEqual([local.agence_id, local.agence_fiche], [null, "5001"]);
+    T.biens.L.push({ id: 900, crm_id: "ESSAI-1", reference: "ESSAI-1", agence: "5002", fictif: true, supprime: false }); assert.equal((await cat.fictifsParReference("ESSAI-1"))[0].agence_id, "5002");
+    T.biens.deleteRows({ id: 900 }); T.biens.deleteRows({ crm_id: "99" }); delete T.reglages.L[0].catalogue_synchro_le; cat.oublier(); delete CRM_CHANGE[99].agence_fiche; delete CRM_CHANGE[99].agence_id; if (!Object.keys(CRM_CHANGE[99]).length) delete CRM_CHANGE[99];
+    CONF.agences = CONFa; BOT = BOTa; meta.length = 0; mails.length = 0;
   }
   /* 21/10 (Sidy) : la fiche PDF va au journal des conversations, pour la vue WhatsApp des testeurs */
   {

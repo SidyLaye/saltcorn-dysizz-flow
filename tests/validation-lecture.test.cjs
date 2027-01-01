@@ -54,6 +54,19 @@ const fin = (d) => T.etapeDestinataires(d, { etapes: { notification: false } });
   assert.ok(!r.bien, "suffixe sans aucun fait pour confirmer : refusé");
   r = await rapprocher({ bien: { reference: "33074" } }, crm, { texte: "Je suis intéressée par la maison (réf. 33074-excl, 179 000 €)" });
   assert.strictEqual(r.bien && r.bien.id, 61000001, "référence + suffixe écrite telle quelle dans le mail : preuve suffisante");
+  /* 7 bis. Leboncoin colle la référence double : « 11811181 » pour « 1181_1181 » (Sidy, 01/01/2027) */
+  const val = (ref) => variantes(ref).filter((v) => v.etape === "reference_complete").map((v) => v.valeur);
+  assert.deepStrictEqual(val("11811181"), ["11811181", "1181_1181"]); assert.deepStrictEqual(val("010010"), ["010010", "010_010"]); assert.deepStrictEqual(val("7000000170000001"), ["7000000170000001", "70000001_70000001"]);
+  for (const r of ["1111", "1515", "33074", "118111811", "11811182", "1181_1181"]) assert.ok(!val(r).some((v) => v !== r && /_/.test(v)), r + " : rien à recoller");
+  const DOUBLES = [{ id: 61000011, reference: "1181_1181", prix: 1190000, surface: 200, pieces: 6, type: "maison", ville: "Villedessai", code_postal: "06990" },
+    { id: 61000012, reference: "AC-1", prix: 1245000, surface: 180, pieces: 6, type: "maison", ville: "Autreville", code_postal: "64000" }, { id: 61000013, reference: "1515", prix: 300000, code_postal: "16000" }, { id: 61000014, reference: "15_15", prix: 300000, code_postal: "16000" }];
+  const crmD = (L) => ({ nom: "memoire", bienParId: async () => null, tousLesBiens: async () => L, biensParReference: async (ref) => L.filter((b) => b.reference.toLowerCase() === String(ref).toLowerCase()) });
+  const colle = { reference: "11811181", prix: 1245000, surface: 180, pieces: 6, type: "maison", ville: "Villedessai", code_postal: "06990" };
+  r = await rapprocher({ bien: colle }, crmD(DOUBLES)); assert.deepStrictEqual([r.bien && r.bien.id, r.methode, r.confiance], [61000011, "reference_complete", "haute"], "la référence passe avant un bien d'une autre agence au même prix");
+  r = await rapprocher({ bien: { reference: "11811181" } }, crmD(DOUBLES)); assert.strictEqual(r.bien && r.bien.id, 61000011, "référence seule");
+  r = await rapprocher({ bien: { reference: "11811181", prix: 90000, surface: 30 } }, crmD(DOUBLES)); assert.ok(!r.bien, "deux faits contraires : refusé");
+  r = await rapprocher({ bien: { reference: "11811181" } }, crmD([...DOUBLES, { id: 61000015, reference: "11811181", prix: 1 }])); assert.strictEqual(r.bien && r.bien.id, 61000015, "une vraie référence écrite ainsi passe d'abord");
+  r = await rapprocher({ bien: { reference: "1515", prix: 300000 } }, crmD(DOUBLES)); assert.strictEqual(r.bien && r.bien.id, 61000013, "une vraie référence courte ne change pas");
   /* 8. référence changée dans le CRM depuis le premier traitement : le bien du dossier ouvert est repris si un fait le confirme */
   const crm2 = { nom: "memoire", biensParReference: async () => [], biensParCriteres: async () => [],
     bienParId: async (id) => (String(id) === "60000001" ? { id: 60000001, reference: "40001", prix: 480000, code_postal: "75001" } : null) };

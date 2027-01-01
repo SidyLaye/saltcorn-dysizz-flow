@@ -186,7 +186,11 @@ const creer = (cfg = {}) => {
   const idDe = (x) => (x == null ? null : typeof x === "object" ? x.id ?? null : x);
   /* Relecture après écriture : l'ancien service écrivait origin / group / phone sans jamais les
      retrouver à la relecture (2 081 cas sur 2 127). On relit et on dit ce qui n'a pas été pris. */
-  const relire = async (id, corps) => {
+  /* Immofacile met parfois quelques secondes à montrer ce qui vient d'être écrit : relu jusqu'à trois fois avant de dire
+     « non confirmé ». Rien n'est réécrit. */
+  const patienter = async (vu) => { for (const ms of [1500, 4000, 0]) { if (await vu()) return true; if (ms) await attendre(ms); } return false; };
+  const relire = async (id, corps, decisifs = ["user_id", "agency_id"]) => { let manque = []; await patienter(async () => !(manque = await relireUneFois(id, corps)).some((k) => decisifs.includes(k))); return manque; };
+  const relireUneFois = async (id, corps) => {
     try {
       const c = (await lireContact(id)) || {};
       c.groupes = c.groupes || [];
@@ -260,14 +264,18 @@ const creer = (cfg = {}) => {
       consentement_detail: k ? { raison: k.reason ?? null, date: k.consentDate ?? k.consent_date ?? null, hors_horaires: k.acceptOutsideHours ?? k.accept_outside_hours ?? null,
         preuves: Array.isArray(k.proofs) ? k.proofs.length : k.proofs ? 1 : 0 } : null };
   };
-  /* Biens suivis par un contact (GET /customers/{id}/follow-ups) : lecture seule, pour les contrôles. */
-  const suivis = async (id) => {
-    const out = [];
-    for (let page = 1; page <= 10; page++) {
-      const j = await appel("GET", `/customers/${Number(id)}/follow-ups?page=${page}&per_page=100`);
+  /* Biens suivis par un contact (GET /customers/{id}/follow-ups) : lecture seule. Pagination par curseur (« page » est
+     ignoré et rend toujours la même page). jusqua : s'arrêter dès que ce bien est vu. */
+  const suivis = async (id, { jusqua } = {}) => {
+    const out = [], curseurs = new Set(); let cursor = null;
+    for (let page = 0; page < 50; page++) {
+      const j = await appel("GET", `/customers/${Number(id)}/follow-ups?per_page=200${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`);
       const l = Array.isArray(j && j.data) ? j.data : [];
       for (const x of l) { const pid = x.product_id ?? x.productId ?? (x.product && x.product.id) ?? x.id; if (pid != null) out.push({ bien: String(pid), cree_le: x.created_at ?? x.createdAt ?? null }); }
-      const m = j && j.meta; if (!l.length || !m || (m.last_page && page >= m.last_page) || (!m.last_page && !m.next_cursor && l.length < 100)) break;
+      if (jusqua != null && out.some((x) => x.bien === String(jusqua))) break;
+      cursor = j && j.meta && j.meta.next_cursor;
+      if (!l.length || !cursor || curseurs.has(cursor)) break;
+      curseurs.add(cursor);
     }
     return out;
   };
@@ -442,7 +450,7 @@ const creer = (cfg = {}) => {
         corps.group = Number(cfg.groupe_demandeur);
       if (!Object.keys(corps).length) return { id };
       await appel("PATCH", `/customers/${Number(id)}`, corps);
-      const non_pris = await relire(id, corps);
+      const non_pris = await relire(id, corps, ["user_id", "agency_id", "email"]);
       if ("email" in corps && non_pris.some(k => k === "email" || k.startsWith("relecture impossible")))
         throw new Error("e-mail réel non confirmé après remplacement de l'adresse provisoire");
       if (("user_id" in corps || "agency_id" in corps) &&
@@ -462,7 +470,7 @@ const creer = (cfg = {}) => {
     /* Suivi (rapprochement) contact ↔ bien ; 409 = déjà suivi, c'est bon. */
     lierBien: async (contactId, bienId) => {
       const r = await tolere409(() => appel("POST", `/customers/${Number(contactId)}/follow-ups/${Number(bienId)}`));
-      if (!(await suivis(contactId)).some(s => String(s.bien) === String(bienId)))
+      if (!(await patienter(async () => (await suivis(contactId, { jusqua: bienId })).some(s => String(s.bien) === String(bienId)))))
         throw new Error("liaison du contact au bien non confirmée par relecture Immofacile");
       return { id: contactId, deja: !!(r && r.deja), confirme: true };
     },

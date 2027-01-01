@@ -1,4 +1,4 @@
-/* dysizz-flow 2.35.1 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.35.2 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.35.1" : "dev";
+    var VERSION2 = true ? "2.35.2" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -94534,6 +94534,8 @@ var require_rapprochement = __commonJS({
         if (valeur && valeur.length >= 2 && !out.some((x) => x.valeur.toLowerCase() === valeur.toLowerCase())) out.push({ valeur, etape, min });
       };
       add(r, "reference_complete", 0);
+      const colle = /^([a-z0-9]{3,})\1$/i.exec(r);
+      if (colle) add(`${colle[1]}_${colle[1]}`, "reference_complete", 0);
       if (/^[a-z0-9]{2,10}$/i.test(r)) {
         for (const sfx of suffixes || []) if (sfx) add(`${r}-${sfx}`, "reference_suffixe", 1);
       }
@@ -95908,6 +95910,41 @@ ${String(m.texte).trim()}`;
   }
 });
 
+// src/lib/leads/passage.js
+var require_passage = __commonJS({
+  "src/lib/leads/passage.js"(exports2, module2) {
+    "use strict";
+    var avant = (execution) => {
+      const ex = execution || {}, p = ex.passage || {}, de = (op) => (ex.resultats || []).find((x) => x && x.op === op) || {};
+      const lien = de("lierBien"), recherche = de("creerRecherche");
+      return {
+        relier: lien.op ? !lien.fait : !!p.relier,
+        // raté, ou prévu sans être écrit (lead d'abord « à vérifier »)
+        recherche_perdue: recherche.fait ? false : /résultat d'écriture inconnu/i.test(recherche.erreur || "") || !!p.recherche_perdue,
+        action_faite: de("ajouterAction").fait === true || !!p.action_faite
+      };
+    };
+    var duLead = (row) => {
+      let d = row && row.dossier;
+      try {
+        if (typeof d === "string") d = JSON.parse(d);
+      } catch (e) {
+        d = null;
+      }
+      return avant(d && d.execution);
+    };
+    var rechercheDeja = (recherches, comment) => {
+      const corps = (t) => {
+        const s = String(t || ""), i = s.indexOf("\n");
+        return i < 0 ? "" : s.slice(i).replace(/\s+/g, " ").trim();
+      };
+      const voulu = corps(comment);
+      return voulu && (recherches || []).find((x) => x && x.id != null && corps(x.comment) && voulu.startsWith(corps(x.comment))) || null;
+    };
+    module2.exports = { avant, duLead, rechercheDeja };
+  }
+});
+
 // src/lib/leads/traiter.js
 var require_traiter = __commonJS({
   "src/lib/leads/traiter.js"(exports2, module2) {
@@ -95918,6 +95955,7 @@ var require_traiter = __commonJS({
     var { resoudreContact, completer } = require_contact();
     var { destinataires } = require_routage();
     var C = require_conversation();
+    var Passage = require_passage();
     var NATURES_LEAD = ["lead", "relance", "recherche", "estimation", "direct"];
     var ROBOT_EMAIL = /@(?:[\w-]+\.)*(?:example\.(?:com|net)|[\w-]+\.(?:test|tst|invalid|localhost|example))$/i;
     var robot = (r) => {
@@ -96044,7 +96082,7 @@ var require_traiter = __commonJS({
         role: conv.role,
         fil: { cles, messages: conv.messages, dossiers_connus: connus.length },
         date_mail: dateDuMail(mail),
-        interne: { connus, texte_mail: [mail.objet, mail.expediteur, require_texte().texteMail({ texte: mail.texte, html: mail.html })].filter(Boolean).join("\n").slice(0, 2e4) }
+        interne: { connus, ...opts.passe ? { passe: opts.passe } : {}, texte_mail: [mail.objet, mail.expediteur, require_texte().texteMail({ texte: mail.texte, html: mail.html })].filter(Boolean).join("\n").slice(0, 2e4) }
       };
       const fin = () => {
         d.fin = true;
@@ -96246,19 +96284,22 @@ var require_traiter = __commonJS({
         }
         if (Object.keys(patch).length) d.actions.push({ op: "majContact", id: rc.contact.id, donnees: patch });
       }
-      const nouveauBien = rbBien && (rc.action === "creer" || dos && rc.contact && String(dos.contact_id || "") !== String(rc.contact.id) || !(dos && String(dos.bien_id) === String(rbBien.id)));
+      const passe = d.interne && d.interne.passe || {};
+      const nouveauBien = rbBien && (passe.relier || rc.action === "creer" || dos && rc.contact && String(dos.contact_id || "") !== String(rc.contact.id) || !(dos && String(dos.bien_id) === String(rbBien.id)));
       if (ok && actif.suivi && nouveauBien) d.actions.push({ op: "lierBien", bien: rbBien.id });
       const comment = actif.commentaire ? C.commentaire(tous, conf.commentaire || {}) : null;
       if (ok && actif.projet) {
         const recherchesRelues = rc.contact && Array.isArray(rc.contact.recherches) ? rc.contact.recherches : null;
         const memeContact = dos && rc.contact && String(dos.contact_id) === String(rc.contact.id);
         const projetValide = dos && dos.recherche_id && memeContact && (!recherchesRelues || recherchesRelues.some((p) => String(p.id) === String(dos.recherche_id)));
-        if (dos && dos.recherche_id && !projetValide) {
+        const retrouvee = !projetValide && passe.recherche_perdue && cote.logiciel !== "apimo" ? Passage.rechercheDeja(recherchesRelues, comment) : null;
+        if (retrouvee) d.dossier.recherche_id = retrouvee.id;
+        else if (dos && dos.recherche_id && !projetValide) {
           d.alertes.push("ancien projet absent de la fiche CRM du contact : nouveau projet pour cette demande");
           d.dossier.recherche_id = null;
         }
-        if (projetValide) {
-          if (comment) d.actions.push({ op: "majRecherche", id: dos.recherche_id, donnees: { comment } });
+        if (projetValide || retrouvee) {
+          if (comment) d.actions.push({ op: "majRecherche", id: retrouvee ? retrouvee.id : dos.recherche_id, donnees: { comment } });
         } else {
           const cr = criteresProjet(r, rbBien, conf.marges_projet);
           if (cr) {
@@ -96274,7 +96315,7 @@ var require_traiter = __commonJS({
           }
         }
       }
-      if (ok && actif.action && conf.action_lead && r.message) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" \u2014 ").slice(0, 4e3), date: d.date_mail || null } });
+      if (ok && actif.action && conf.action_lead && r.message && !passe.action_faite) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" \u2014 ").slice(0, 4e3), date: d.date_mail || null } });
       if (cote.adapter) d.actions = cote.adapter(d.actions, { negociateur: negoFinal, portail: r.portail, origine: (d.origine || {}).code });
       d.duree_ms = (d.duree_ms || 0) + Date.now() - t0;
       return d;
@@ -96820,7 +96861,19 @@ var require_immofacile = __commonJS({
         groupes: [].concat(c.groups ?? c.group ?? []).map(idDe).filter(Boolean)
       });
       const idDe = (x) => x == null ? null : typeof x === "object" ? x.id ?? null : x;
-      const relire = async (id, corps) => {
+      const patienter = async (vu) => {
+        for (const ms of [1500, 4e3, 0]) {
+          if (await vu()) return true;
+          if (ms) await attendre(ms);
+        }
+        return false;
+      };
+      const relire = async (id, corps, decisifs = ["user_id", "agency_id"]) => {
+        let manque = [];
+        await patienter(async () => !(manque = await relireUneFois(id, corps)).some((k) => decisifs.includes(k)));
+        return manque;
+      };
+      const relireUneFois = async (id, corps) => {
         try {
           const c = await lireContact(id) || {};
           c.groupes = c.groupes || [];
@@ -96916,17 +96969,20 @@ var require_immofacile = __commonJS({
           } : null
         };
       };
-      const suivis = async (id) => {
-        const out = [];
-        for (let page = 1; page <= 10; page++) {
-          const j = await appel("GET", `/customers/${Number(id)}/follow-ups?page=${page}&per_page=100`);
+      const suivis = async (id, { jusqua } = {}) => {
+        const out = [], curseurs = /* @__PURE__ */ new Set();
+        let cursor = null;
+        for (let page = 0; page < 50; page++) {
+          const j = await appel("GET", `/customers/${Number(id)}/follow-ups?per_page=200${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`);
           const l = Array.isArray(j && j.data) ? j.data : [];
           for (const x of l) {
             const pid = x.product_id ?? x.productId ?? (x.product && x.product.id) ?? x.id;
             if (pid != null) out.push({ bien: String(pid), cree_le: x.created_at ?? x.createdAt ?? null });
           }
-          const m = j && j.meta;
-          if (!l.length || !m || m.last_page && page >= m.last_page || !m.last_page && !m.next_cursor && l.length < 100) break;
+          if (jusqua != null && out.some((x) => x.bien === String(jusqua))) break;
+          cursor = j && j.meta && j.meta.next_cursor;
+          if (!l.length || !cursor || curseurs.has(cursor)) break;
+          curseurs.add(cursor);
         }
         return out;
       };
@@ -97113,7 +97169,7 @@ var require_immofacile = __commonJS({
             corps.group = Number(cfg.groupe_demandeur);
           if (!Object.keys(corps).length) return { id };
           await appel("PATCH", `/customers/${Number(id)}`, corps);
-          const non_pris = await relire(id, corps);
+          const non_pris = await relire(id, corps, ["user_id", "agency_id", "email"]);
           if ("email" in corps && non_pris.some((k) => k === "email" || k.startsWith("relecture impossible")))
             throw new Error("e-mail r\xE9el non confirm\xE9 apr\xE8s remplacement de l'adresse provisoire");
           if (("user_id" in corps || "agency_id" in corps) && non_pris.some((k) => ["user_id", "agency_id"].includes(k) || k.startsWith("relecture impossible")))
@@ -97135,7 +97191,7 @@ var require_immofacile = __commonJS({
         /* Suivi (rapprochement) contact ↔ bien ; 409 = déjà suivi, c'est bon. */
         lierBien: async (contactId, bienId) => {
           const r = await tolere409(() => appel("POST", `/customers/${Number(contactId)}/follow-ups/${Number(bienId)}`));
-          if (!(await suivis(contactId)).some((s) => String(s.bien) === String(bienId)))
+          if (!await patienter(async () => (await suivis(contactId, { jusqua: bienId })).some((s) => String(s.bien) === String(bienId))))
             throw new Error("liaison du contact au bien non confirm\xE9e par relecture Immofacile");
           return { id: contactId, deja: !!(r && r.deja), confirme: true };
         },
@@ -99841,13 +99897,13 @@ var require_catalogue = __commonJS({
       ville: b.ville || null,
       code_postal: b.code_postal || null,
       negociateur: b.negociateur_id != null ? String(b.negociateur_id) : null,
-      agence: b.agence_id != null ? String(b.agence_id) : null,
+      agence: (b.agence_fiche ?? b.agence_id) != null ? String(b.agence_fiche ?? b.agence_id) : null,
       proprietaire: b.proprietaire_id != null ? String(b.proprietaire_id) : null,
       supprime: false,
       synchro_le: /* @__PURE__ */ new Date(),
       statut_web: b.diffuse === false ? "NonDiffuse" : b.statut || null
     });
-    var versBien = (r) => ({ id: isFinite(+r.crm_id) ? +r.crm_id : r.crm_id, reference: r.reference || "", prix: r.prix, surface: r.surface, pieces: r.pieces, chambres: r.chambres, type: r.type, ville: r.ville, code_postal: r.code_postal, negociateur_id: r.negociateur, agence_id: r.agence, proprietaire_id: r.proprietaire, statut: r.statut_web || null });
+    var versBien = (r) => ({ id: isFinite(+r.crm_id) ? +r.crm_id : r.crm_id, reference: r.reference || "", prix: r.prix, surface: r.surface, pieces: r.pieces, chambres: r.chambres, type: r.type, ville: r.ville, code_postal: r.code_postal, negociateur_id: r.negociateur, agence_id: r.fictif || estApimo(r.crm_id) ? r.agence : null, agence_fiche: r.agence || null, proprietaire_id: r.proprietaire, statut: r.statut_web || null });
     var json = (s, d) => {
       try {
         return s ? JSON.parse(s) : d;
@@ -100540,6 +100596,7 @@ var require_bot = __commonJS({
       const e = ENSEIGNES.find(([re]) => re.test(t));
       return e ? e[1] : "";
     };
+    var agenceDuBien = (bien, conf) => (conf && conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_fiche ?? bien.agence_id));
     var contexte = ({ dossier, lead, bien, photos = [], contact = null, conf, reglages: R = {}, etat = {}, quand }) => {
       if (!dossier) return { inconnu: true, optout: !!etat.optout };
       const x = lead && lead.extraction || {}, c = x.contact || {}, r = x.recherche || {};
@@ -100549,7 +100606,7 @@ var require_bot = __commonJS({
         dossier_id: dossier.id || null,
         prenom: majuscule(c.prenom || dossier.prenom || contact && contact.prenom),
         entite: R.entite || "",
-        enseigne_bien: enseigneDe((conf && conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id))?.nom),
+        enseigne_bien: enseigneDe(agenceDuBien(bien, conf)?.nom),
         source: dossier.portail || "",
         negociateur: personne ? { prenom: "", nom: personne.nom } : null,
         /* photos : seulement celles du dossier d'images choisi par le client (réglage « photos »), 10 au plus (un carrousel WhatsApp) */
@@ -100832,7 +100889,7 @@ ${aurait_recu ? `<p style="color:#b45309;font-size:12px">Essai : en service, ce 
       if (ph.length > 1) out.push({ saut: true }, { bandeau: en ? "Property photos" : "Photos du bien", couleur: MARINE }, { grille: ph.slice(1), hauteur: 165 });
       return out;
     };
-    module2.exports = { enseigneDe, RENVOIS, CHAMPS_PUBLICS, cartesPourBot, enVente, bienPublic, annonce, dejaConnu, nettoyer, tel9, quiRecoit, contexte, plan, lignes, texteScores, mailEquipe, alerteNego, blocsFiche, majuscule, nomVille };
+    module2.exports = { enseigneDe, agenceDuBien, RENVOIS, CHAMPS_PUBLICS, cartesPourBot, enVente, bienPublic, annonce, dejaConnu, nettoyer, tel9, quiRecoit, contexte, plan, lignes, texteScores, mailEquipe, alerteNego, blocsFiche, majuscule, nomVille };
   }
 });
 
@@ -101103,7 +101160,7 @@ var require_fiche_modele = __commonJS({
         }
       }
       const jour = quand.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" });
-      const nomAgence = agence && agence.nom ? String(agence.nom).toLowerCase().replace(new RegExp("(^|[\\s'\u2019-])(\\p{L}+)", "gu"), (_, s, w) => s + (s && /^(sur|sous|de|des|du|la|le|les|en|et|d|l|by)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).replace(/^Selection /, "S\xE9lection ") : "";
+      const nomAgence = agence && agence.nom ? String(agence.nom).replace(/[\s*]+$/, "").toLowerCase().replace(new RegExp("(^|[\\s'\u2019-])(\\p{L}+)", "gu"), (_, s, w) => s + (s && /^(sur|sous|de|des|du|la|le|les|en|et|d|l|by)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).replace(/^Selection /, "S\xE9lection ") : "";
       const [titreCouv, sousTitre] = couper(titre);
       return {
         langue: en ? "en" : "fr",
@@ -101294,7 +101351,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.35.1",
+      version: "2.35.2",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
@@ -101463,7 +101520,7 @@ var require_bot2 = __commonJS({
       const { personne } = B.quiRecoit(dossier.negociateur || bien && bien.negociateur_id, conf, bien, /* @__PURE__ */ new Date());
       return {
         urls: R.photos && bien && Array.isArray(bien.photos) ? bien.photos : [],
-        agence: (conf.agences || []).find((a) => bien && String(a.id) === String(bien.agence_id)),
+        agence: B.agenceDuBien(bien, conf),
         contact: { nom: personne && personne.nom, telephone: personne && personne.telephone, email: personne && personne.email }
       };
     };
@@ -102393,6 +102450,7 @@ var require_dossier = __commonJS({
     var { charger } = require_conf();
     var { flowApi } = require_core3();
     var fil = require_fil();
+    var Passage = require_passage();
     var { avecCatalogue } = require_catalogue();
     var G = require_gabarits();
     var courte = (v, n = 900) => String(v == null ? "" : v).slice(0, n);
@@ -102499,10 +102557,11 @@ var require_dossier = __commonJS({
         let lecture = await G.optionsLecture(api).catch(() => ({}));
         if (simulation) lecture = { ...lecture, noter: void 0, gabarits: lecture.gabarits && { ...lecture.gabarits, creer: async (g) => ({ ...g, id: "simulation" }), maj: async () => {
         } } };
-        const d = await api.leads.traiter(m, client, conf, { dossiers: { trouver: fil.trouver }, ...lecture });
+        const passe = Passage.duLead(await (await tables()).leads.getRow({ mail_id: mail.id }));
+        const d = await api.leads.traiter(m, client, conf, { dossiers: { trouver: fil.trouver }, ...lecture, passe });
         if (d.dossier && d.portail)
           d.dossier.portail = d.portail;
-        d.execution = { ...await api.leads.executer(d, client, { mode, ecrireAVerifier: R && R.crm_a_verifier === true }), mode };
+        d.execution = { ...await api.leads.executer(d, client, { mode, ecrireAVerifier: R && R.crm_a_verifier === true }), mode, ...Object.values(passe).some(Boolean) ? { passage: passe } : {} };
         if (client.notees) d.execution.ecritures_notees = client.notees.map(sansCommentaire);
         if (simulation) return { id: null, dossier_id: null, statut: d.statut, dossier: d, simulation: true };
         const garder = d.dossier && !(d.statut === "a_trier" && !d.dossier.existant);
@@ -104505,8 +104564,11 @@ var require_taches = __commonJS({
       const r = await db().query(`update "${S()}"."${nom("mails")}" set corps_texte = '', corps_html = '', source_eml = '' where date_envoi < now() - ($1 || ' days')::interval and (corps_texte <> '' or corps_html <> '' or source_eml <> '')`, [String(j)]);
       return { effaces: r.rowCount || 0 };
     };
-    var REJOUABLE_APIMO = /* @__PURE__ */ new Set(["lierBien", "creerRecherche", "ajouterConsentement", "majContact"]);
-    var rejouableSansReponse = (e) => /résultat d'écriture inconnu/i.test(e.erreur) && (e.op === "creerContact" || REJOUABLE_APIMO.has(e.op) && /^Apimo /.test(e.erreur));
+    var REJOUABLE = /* @__PURE__ */ new Set(["creerContact", "lierBien", "creerRecherche", "ajouterConsentement", "majContact"]);
+    var REJOUABLE_IMMO = /* @__PURE__ */ new Set(["confirmerRgpd", "majRecherche"]);
+    var rejouableSansReponse = (e) => /résultat d'écriture inconnu/i.test(e.erreur) && (REJOUABLE.has(e.op) || REJOUABLE_IMMO.has(e.op) && /^Immofacile /.test(e.erreur));
+    var vraisEchecs = (l) => l.filter((e) => !/non exposée/i.test(e.erreur));
+    var aReprendre = (l) => (!l.length || vraisEchecs(l).length > 0) && !l.some((e) => /inconnu|ambigu|déclaré non conforme/i.test(e.erreur) && !rejouableSansReponse(e));
     var reprendreCrm = async () => {
       const { reglages } = require_conf();
       if ((await reglages()).mode !== "reel") return { repris: 0 };
@@ -104514,7 +104576,7 @@ var require_taches = __commonJS({
       const { candidatsCrm, echecsCrm, lignesPeriode } = require_reprise_crm();
       const fin = new Date(Date.now() - 10 * 6e4), debut = new Date(Date.now() - 7 * 864e5);
       const key = S() + ":" + require_schema().prefixe();
-      const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin).filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !rejouableSansReponse(e))).sort((a, b) => Number(a.id) - Number(b.id));
+      const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin).filter((x) => aReprendre(echecsCrm(x))).sort((a, b) => Number(a.id) - Number(b.id));
       const curseur = CURSEURS_CRM.get(key) || 0;
       const rows = [...candidats.filter((x) => Number(x.id) > curseur), ...candidats.filter((x) => Number(x.id) <= curseur)].slice(0, 25);
       const rapport = { candidats: rows.length, repris: 0, encore_en_echec: [], erreurs: [], emails_envoyes: 0 };
@@ -104522,7 +104584,7 @@ var require_taches = __commonJS({
         try {
           await require_dossier().traiterMail(row.mail_id);
           const actuel = await (await tables()).leads.getRow({ mail_id: row.mail_id });
-          if (echecsCrm(actuel).length || !actuel.contact_crm) rapport.encore_en_echec.push(row.id);
+          if (vraisEchecs(echecsCrm(actuel)).length || !actuel.contact_crm) rapport.encore_en_echec.push(row.id);
           else rapport.repris++;
         } catch (e) {
           rapport.erreurs.push({ lead_id: row.id, erreur: String(e.message || e).slice(0, 220) });

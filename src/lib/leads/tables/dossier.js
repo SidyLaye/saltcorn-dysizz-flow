@@ -7,6 +7,7 @@ const { tables, nom } = require("./schema");
 const { charger } = require("./conf");
 const { flowApi } = require("./core");
 const fil = require("./fil");
+const Passage = require("../passage");
 const { avecCatalogue } = require("./catalogue");
 const G = require("./gabarits");
 
@@ -95,12 +96,14 @@ const traiterMail = async (mailId, { forcerOmbre = false, actualiserConsentement
   return api.verrou.sous(cleVerrou(api, m, conf, mail.id), async () => {
     let lecture = await G.optionsLecture(api).catch(() => ({}));
     if (simulation) lecture = { ...lecture, noter: undefined, gabarits: lecture.gabarits && { ...lecture.gabarits, creer: async (g) => ({ ...g, id: "simulation" }), maj: async () => {} } };
-    const d = await api.leads.traiter(m, client, conf, { dossiers: { trouver: fil.trouver }, ...lecture });
+    /* second passage du même mail : ce qui a raté la première fois est redemandé (passage.js) */
+    const passe = Passage.duLead(await (await tables()).leads.getRow({ mail_id: mail.id }));
+    const d = await api.leads.traiter(m, client, conf, { dossiers: { trouver: fil.trouver }, ...lecture, passe });
 
     if (d.dossier && d.portail)
       d.dossier.portail = d.portail;
 
-    d.execution = { ...(await api.leads.executer(d, client, { mode, ecrireAVerifier: R && R.crm_a_verifier === true })), mode };
+    d.execution = { ...(await api.leads.executer(d, client, { mode, ecrireAVerifier: R && R.crm_a_verifier === true })), mode, ...(Object.values(passe).some(Boolean) ? { passage: passe } : {}) };
     if (client.notees) d.execution.ecritures_notees = client.notees.map(sansCommentaire);
     if (simulation) return { id: null, dossier_id: null, statut: d.statut, dossier: d, simulation: true };
     /* un mail « à trier » ne crée pas de dossier ; il peut en compléter un */

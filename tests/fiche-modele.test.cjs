@@ -62,6 +62,7 @@ assert.ok(/class="tete or">Dépendances/.test(texte) && /class="tete">Rez-de-cha
 assert.ok(!/1127|1 127|Taxe|23000|23 000|202000|202 000|net vendeur/i.test(texte), "aucun montant d'honoraires, de taxe ni prix net vendeur");
 assert.ok(!/Lilas|Martin Vendeur|propriétaire|Menuiseries/i.test(texte), "ni adresse, ni propriétaire, ni texte libre interne");
 
+assert.equal(F.donneesFiche(BIEN, { contact, agence: { nom: "AGENCE HAMILTON VALBONNE*" } }).contact.agence, "Agence Hamilton Valbonne", "l'étoile du nom dans le CRM ne s'imprime pas");
 /* un seul modèle : l'agence ne change que la carte du négociateur */
 const h = F.htmlFiche(F.donneesFiche(BIEN, { photos, contact, agence: { nom: "AGENCE HAMILTON CORDES-SUR-CIEL" }, quand: new Date("2026-11-17T10:00:00Z") }));
 assert.ok(/Agence Hamilton Cordes-sur-Ciel/.test(h) && /Négociateur immobilier — Agence Hamilton/.test(h)); controle(h, "fr, agence Hamilton");

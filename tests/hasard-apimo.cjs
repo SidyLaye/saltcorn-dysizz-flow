@@ -1,7 +1,7 @@
 "use strict";
 /* Leads au hasard avec Immofacile et Apimo ensemble : pannes à chaque appel, réponses perdues, leads simultanés, redémarrages, rejeux.
    node tests/hasard-apimo.cjs <graine> <secondes>   Données inventées, aucun réseau. */
-const T = require("../src/lib/leads/traiter"), Apimo = require("../src/lib/leads/crm/apimo"), Deux = require("../src/lib/leads/crm/deux"), { memoire } = require("../src/lib/leads/dossiers");
+const T = require("../src/lib/leads/traiter"), Passage = require("../src/lib/leads/passage"), Apimo = require("../src/lib/leads/crm/apimo"), Deux = require("../src/lib/leads/crm/deux"), { memoire } = require("../src/lib/leads/dossiers");
 const { MAILS } = require("./fixtures-leads.cjs"), { faux, bien } = require("./faux-apimo.cjs"), { fauxImmo, fiche } = require("./faux-immo.cjs");
 /* attente de 3 s entre deux lectures : sautée ici */
 const vrai = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => vrai(f, ms === 3000 ? 0 : ms, ...a);
@@ -57,8 +57,8 @@ const verifie = (w, faits, strict) => {
     let crm = neuf(); const faits = [];
     const passer = async (f) => {
       bilan.passages++; try {
-        let d = json(await T.etapeLire(f.m, CONF, { dossiers })); d = json(await T.etapeBien(d, crm, CONF)); d = json(await T.etapeContact(d, crm, CONF)); d = json(T.etapeConsentement(d, f.m, CONF)); d = json(T.etapeDestinataires(d, CONF));
-        const ex = await T.executer(d, crm, { mode: "reel" }); await dossiers.enregistrer(d, ex, new Date(f.m.date));
+        const passe = Passage.avant(f.execution); let d = json(await T.etapeLire(f.m, CONF, { dossiers, passe })); d = json(await T.etapeBien(d, crm, CONF)); d = json(await T.etapeContact(d, crm, CONF)); d = json(T.etapeConsentement(d, f.m, CONF)); d = json(T.etapeDestinataires(d, CONF));
+        const ex = { ...(await T.executer(d, crm, { mode: "reel" })), passage: passe }; f.execution = json(ex); await dossiers.enregistrer(d, ex, new Date(f.m.date));
         f.etat = { statut: d.statut, motifs: d.motifs, res: ex.resultats.filter((r) => !r.fait && !r.ignore).map((r) => r.op + " " + r.erreur) };
         if (process.env.TRACE) (w.trace = w.trace || []).push([f.qui.email, f.b.ref, f.b.genre, d.statut, 'bien ' + ((d.bien || {}).id || '-'), 'contact ' + (ex.contactId || '-'), 'rech ' + (ex.rechercheId || '-'), 'dossier ' + ((d.dossier || {}).id || 'neuf') + '/' + ((d.dossier || {}).recherche_id || '-'), (d.actions || []).map((a) => a.op).join('+'), ex.resultats.filter((r) => !r.fait && !r.ignore).map((r) => r.op + ':' + r.erreur).join(';').slice(0, 120), 'demandes ' + S.demandes.length].join(' | '));
         f.fini = d.statut === "pret" && ex.resultats.every((r) => r.fait || r.ignore); if (f.fini && String((d.bien || {}).id) !== String(f.b.id)) note("mauvais bien", { voulu: f.b, eu: d.bien && d.bien.id });
