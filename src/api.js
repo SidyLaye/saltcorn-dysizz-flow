@@ -12,7 +12,9 @@ module.exports = {
     crmDepuisCoffre: (type, reglages, prefixe, mode) => {
       const pre = String(prefixe || "LEADS_CRM").replace(/[^\w]/g, "");
       const secret = async (k) => { const n = `${pre}_${String(k).toUpperCase()}`; try { return await require("./garde").lireSecret(n); } catch (e) { return undefined; } };
-      return require("./lib/leads/crm").creerCrm(type, { ...(reglages || {}), secret }, { mode });
+      /* Immofacile et Apimo ensemble : la copie d'Apimo est en base (ld_apimo) */
+      const deux = type === "immofacile" && reglages && reglages.apimo ? { magasin: require("./lib/leads/tables/apimo").magasin() } : {};
+      return require("./lib/leads/crm").creerCrm(type, { ...(reglages || {}), ...deux, secret }, { mode });
     },
     /* client IA dont la clé est lue dans l'environnement puis le coffre (jamais renvoyée) ;
        fournisseur « saltcorn » = le plugin large-language-model déjà réglé, sans clé à ranger ici */

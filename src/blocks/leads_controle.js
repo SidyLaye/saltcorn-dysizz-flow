@@ -40,6 +40,7 @@ module.exports = [{
     let cd = null; try { cd = await require("../lib/leads/tables/conf").charger(); } catch (e) { cd = null; }
     const R0 = (cd && cd.reglages) || {};
     const crmR = lu(R0.crm_reglages, {}) || {};
+    if (cd && cd.crm.reglages.apimo) crmR.apimo = cd.crm.reglages.apimo;
     if (!crmR.base || !crmR.site_id) {
       const ci = (await tous("config_immofacile"))[0];
       if (ci) { crmR.base = crmR.base || ci.base; crmR.site_id = crmR.site_id || ci.site_id; }

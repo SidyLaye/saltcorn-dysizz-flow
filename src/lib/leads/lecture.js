@@ -29,7 +29,7 @@ const recalculer = (r, ctx = {}) => {
   if (ctx.texte !== undefined) {
     if (c.telephone) { const t = V.telephone(c.telephone); if (!t || !X.telephoneDuProspect(ctx.texte, ctx.conf || {})(t)) delete c.telephone; else c.telephone = t; }
     const domA = ((ctx.conf || {}).domaines_agence || []).map((x) => String(x).toLowerCase());
-    if (c.email) { const e = V.email(c.email); if (!e || domA.some((x) => e.endsWith("@" + x))) delete c.email; else if (X.RELAIS.test(e)) { c.email_relais = c.email_relais || e; delete c.email; } else c.email = e; }
+    if (c.email) { const e = V.email(c.email); if (!e || domA.some((x) => e.endsWith("@" + x))) delete c.email; else if (X.RELAIS.test(e)) { if (X.estRelais(e)) c.email_relais = c.email_relais || e; delete c.email; } else c.email = e; }
     for (const k of ["nom", "prenom", "nom_complet"]) if (c[k] && !A.valeurValide(k, c[k])) delete c[k];
     for (const [k, n] of [["ville", "ville"], ["code_postal", "code_postal"], ["reference", "reference"]]) if (b[k] && !A.valeurValide(n, b[k])) delete b[k];
   }

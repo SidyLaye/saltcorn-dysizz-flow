@@ -69,6 +69,24 @@ const LBC = (n, date, corps) => ({ expediteur: '"Paul via leboncoin" <abc123xyz@
   assert.ok(dernier.indexOf("est-il possible de visiter") < dernier.indexOf("oui samedi 10h") && dernier.indexOf("oui samedi 10h") < dernier.indexOf("diagnostic"), "ordre chronologique");
   assert.strictEqual((dernier.match(/est-il possible de visiter/g) || []).length, 1, "message recopié dans l'historique : pas de doublon");
 
+  /* Figaro écrit toujours depuis la même adresse (leads@…) : deux prospects pour le même bien = deux dossiers.
+     Avant, cette adresse passait pour le relais d'une seule personne : le message de l'une partait dans la demande de l'autre. */
+  const crmF = M.creer({ biens: [{ id: 99, reference: "30123", prix: 250000, surface: 120, pieces: 5, type: "maison", ville: "Cahors", code_postal: "46000", negociateur_id: "500" }] });
+  const repoF = memoire();
+  const FIG = (n, date, nom, email, tel, mot) => ({ expediteur: '"Figaro Immobilier" <leads@immobilier.lefigaro.fr>', destinataire: "cahors@agence-exemple.fr", objet: "Figaro Immobilier vous adresse un contact - Annonce 30123-56789", message_id: `<fig-${n}@t>`, date,
+    texte: `Bonjour,\nUn internaute vous contacte pour votre annonce 30123-56789 visible sur Figaro Immobilier :\nmaison\n46000\n120m² 5 Pièces\n250 000€\nVoici ses coordonnées :\nEmail : ${email}\nNom : ${nom}\nTéléphone : ${tel}\nMessage : ${mot}\n` });
+  const passeF = async (mail) => { const d = await traiter(mail, crmF, CONF, { dossiers: repoF }); const ex = await executer(d, crmF, { mode: "reel" }); if (d.dossier) await repoF.enregistrer(d, ex, new Date(mail.date)); return d; };
+  const f1 = await passeF(FIG(1, "2026-10-05T08:00:00Z", "Alice Premier", "alice.premier@example.org", "06 11 11 11 11", "Je souhaite visiter cette maison en octobre."));
+  assert.strictEqual(f1.extraction.contact.email_relais || null, null, "l'adresse commune du portail n'est pas un relais");
+  const f2 = await passeF(FIG(2, "2026-10-06T08:00:00Z", "Bruno Second", "bruno.second@example.org", "06 22 22 22 22", "Quel est le montant des charges ?"));
+  assert.strictEqual(f2.dossier.existant, false, "une autre personne sur le même bien : un autre dossier");
+  const f3 = await passeF(FIG(3, "2026-10-07T08:00:00Z", "Alice Premier", "alice.premier@example.org", "06 11 11 11 11", "Je relance pour ma visite."));
+  assert.strictEqual(f3.dossier.existant, true, "la première personne retrouve son dossier par son e-mail");
+  assert.strictEqual(repoF.liste.length, 2, "un dossier par personne");
+  assert.strictEqual(crmF.ecritures.filter((e) => e.op === "creerContact").length, 2);
+  assert.strictEqual(crmF.ecritures.filter((e) => e.op === "creerRecherche").length, 2, "une seule demande par personne");
+  for (const e of crmF.ecritures.filter((x) => /Recherche$/.test(x.op))) { const t = JSON.stringify(e); assert.ok(!(/visiter cette maison/.test(t) && /montant des charges/.test(t)), "jamais le message d'une personne dans la demande d'une autre"); }
+
   /* rejouer les mêmes mails ne change rien */
   const avant = JSON.stringify(repo.liste[0].messages.map((m) => m.empreinte));
   await passe(LBC(2, "2026-09-25T09:00:00Z", "Bonjour Martin Durand - Agence Exemple,\nVous avez un nouveau message.\nPaul Lefevre\n« Parfait, 10h me convient. »\nRéférence : 30123"));

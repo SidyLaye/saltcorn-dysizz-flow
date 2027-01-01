@@ -50,7 +50,7 @@ const UNITE = (nom) => (/^surface|surface (s[ée]jour|terrain|habitable)/i.test(
 const TAXE_FONCIERE = /^taxe fonci[eè]re$/i;
 const annonce = (a, { taxeFonciere = false } = {}) => {
   if (!a || typeof a !== "object") return {};
-  const details = {};
+  const details = {}, anglais = {};
   for (const c of a.criteres || []) {
     const id = +c.id, nom = String(c.nom || "").trim();
     const taxe = taxeFonciere && c.nature === "nombre" && TAXE_FONCIERE.test(nom);
@@ -60,6 +60,7 @@ const annonce = (a, { taxeFonciere = false } = {}) => {
     else if (c.nature === "nombre") { if (!isFinite(+v) || +v === 0) continue; v = String(+(+v).toFixed(2)) + UNITE(nom); }
     else { v = nettoyer(v, 400); if (!v) continue; }
     details[nom] = v;
+    if (c.valeur_en && c.nature === "texte") anglais[nom] = nettoyer(c.valeur_en, 400);   // le CRM donne lui-même la valeur anglaise (Apimo)
   }
   const par = (champ) => Object.fromEntries((a.descriptions || []).filter((d) => ["fr", "en"].includes(d.langue)).map((d) => [d.langue, nettoyer(d[champ], champ === "titre" ? 160 : 2500)]).filter(([, v]) => v));
   const pieces = (a.pieces || []).map((x) => [x.piece, x.surface ? `${x.surface} m²` : "", x.niveau, nettoyer(x.commentaire, 120)].filter(Boolean).join(" · ")).filter(Boolean).slice(0, 30);
@@ -67,7 +68,7 @@ const annonce = (a, { taxeFonciere = false } = {}) => {
   if (Object.keys(details).length) out.details = details;
   /* prospect anglophone : les valeurs qui se traduisent entièrement (jamais de français dans une conversation anglaise) */
   const { traduireValeur } = require("./traduction");
-  const en = Object.fromEntries(Object.entries(details).map(([k, v]) => [k, traduireValeur(v)]).filter(([, v]) => v));
+  const en = Object.fromEntries(Object.entries(details).map(([k, v]) => [k, anglais[k] || traduireValeur(v)]).filter(([, v]) => v));
   if (Object.keys(en).length) out.details_en = en;
   const t = par("titre"), d = par("texte");
   if (Object.keys(t).length) out.titre_annonce = t;

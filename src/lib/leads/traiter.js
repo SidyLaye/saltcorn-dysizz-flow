@@ -43,6 +43,8 @@ const preuveEml = (mail) => {
   return { nom: `demande-${jourIso(mail.date || mail.date_envoi)}.eml`, type: "message/rfc822", base64: Buffer.from(txt, "utf8").toString("base64") };
 };
 
+/* l'agence dont la boîte a reçu le mail */
+const agenceDeBoite = (r, conf) => { const dest = String(r.destinataire || "").toLowerCase(); return dest ? (conf.agences || []).find((x) => (x.boites || []).some((b) => b && dest.includes(String(b).toLowerCase()))) : undefined; };
 /* Agence : par le bien, son négociateur, le compte du portail, la boîte qui a reçu le mail, puis l'agence citée.
    Le CRM ne renvoie pas toujours l'agence du bien : sans le repli sur son négociateur, tout lead reçu sur la
    boîte centrale partait chez l'agence qui la déclare, quel que soit le bien. */
@@ -56,18 +58,18 @@ const trouverAgence = (r, bien, conf) => {
     if (a) return { agence: a, par: "négociateur du bien" };
   }
   if (r.agence_crm) { const a = A.find((x) => String(x.id) === String(r.agence_crm) || String(x.id_crm || "") === String(r.agence_crm)); if (a) return { agence: a, par: "compte de l'agence sur le portail" }; }
-  const dest = String(r.destinataire || "").toLowerCase();
-  const a = A.find((x) => (x.boites || []).some((b) => dest.includes(String(b).toLowerCase())));
+  const a = agenceDeBoite(r, conf);
   if (a) return { agence: a, par: "boîte de réception" };
   if (r.agence_nommee) { const k = r.agence_nommee.toLowerCase(); const n = A.find((x) => k.includes(String(x.nom).toLowerCase()) || String(x.nom).toLowerCase().includes(k)); if (n) return { agence: n, par: "agence citée dans le mail" }; }
   return { agence: null, par: null };
 };
 
 /* Parmi les dossiers du prospect, celui qui concerne ce mail. */
-const choisirDossier = (liste, { bienId, references = [], relais }) => {
+const choisirDossier = (liste, { bienId, autreId, references = [], relais }) => {
   if (!liste || !liste.length) return null;
   const recents = liste.slice().sort((a, b) => String(b.maj_le || "").localeCompare(String(a.maj_le || "")));
-  if (bienId) return recents.find((d) => String(d.bien_id) === String(bienId)) || null;
+  /* autreId : le même bien sous son numéro d'Apimo (dossier ouvert avant que les deux fiches soient reliées) */
+  if (bienId) return recents.find((d) => d.bien_id != null && [bienId, autreId].some((x) => x != null && String(x) === String(d.bien_id))) || null;
   const refs = references.map((x) => String(x).toLowerCase());
   const parRef = recents.find((d) => d.reference && refs.includes(String(d.reference).toLowerCase()));
   if (parRef) return parRef;
@@ -106,6 +108,7 @@ const negociateurCite = (texte, personnes = []) => {
   return ok.length === 1 ? ok[0] : null;
 };
 
+const numeroApimo = require("./crm/apimo-bien").numero;
 const vide = () => ({ statut: "ignore", motifs: [], actions: [], alertes: [] });
 
 /* Le traitement est découpé en étapes, chacune visible comme un bloc de workflow :
@@ -225,14 +228,14 @@ const etapeBien = async (d, crm, conf = {}) => {
     /* photo de l'annonce dans le mail : comparée à celles des biens candidats si les critères hésitent (dossier d'images public du client) */
     const dossierPhotos = conf.rapprochement && conf.rapprochement.photos_dossier, images = r.images || [];
     const comparerPhotos = images.length && dossierPhotos && crm.photosBien ? (biens) => require("./photo").distances(images, biens, { photosDe: (b) => crm.photosBien(b.id, dossierPhotos) }) : null;
-    rb = await rapprocher(r, crm, { ...(conf.rapprochement || {}), texte: d.interne && d.interne.texte_mail, bienConnu: ouvert && ouvert.bien_id, comparerPhotos });
+    rb = await rapprocher(r, crm, { ...(conf.rapprochement || {}), texte: d.interne && d.interne.texte_mail, bienConnu: ouvert && ouvert.bien_id, comparerPhotos, agenceBoite: (agenceDeBoite(r, conf) || {}).id });
     for (const a of rb.alertes || []) d.alertes.push(a);
   }
   d.bien = rb.bien; d.rapprochement = { methode: rb.methode, confiance: rb.confiance, motif: rb.motif, etapes: rb.etapes };
   if (actifs(conf).bien && !rb.bien && ["lead", "relance"].includes(r.nature)) d.motifs.push("bien non trouvé : " + rb.motif);
   if (rb.bien && rb.confiance === "basse") d.motifs.push("bien à confirmer : trouvé sur deux critères seulement");
 
-  const dos = choisirDossier(connus, { bienId: rb.bien && rb.bien.id, references: cles.references, relais: cles.relais });
+  const dos = choisirDossier(connus, { bienId: rb.bien && rb.bien.id, autreId: rb.bien && rb.bien.apimo ? numeroApimo(rb.bien.apimo) : null, references: cles.references, relais: cles.relais });
   d.dossier = dos
     ? { id: dos.id, existant: true, bien_id: (rb.bien && rb.bien.id) || dos.bien_id, contact_id: dos.contact_id, recherche_id: dos.recherche_id }
     : { id: null, existant: false, bien_id: rb.bien ? rb.bien.id : null, contact_id: null, recherche_id: null };
@@ -249,8 +252,12 @@ const etapeBien = async (d, crm, conf = {}) => {
 const etapeContact = async (d, crm, conf = {}) => {
   if (d.fin) return d;
   const t0 = Date.now();
-  const actif = actifs(conf), r = d.extraction, dos = (d.interne && d.interne.dos) || null, tous = d.fil.messages_dossier || [];
   const rbBien = d.bien;
+  /* Immofacile et Apimo ensemble (crm/deux.js) : le bien dit dans quel logiciel écrire ; la fiche de l'autre logiciel n'est pas reprise pour ce bien */
+  const cote = crm.pourBien ? crm.pourBien(rbBien, (d.interne && d.interne.dos) || null) : { crm, dos: (d.interne && d.interne.dos) || null };
+  crm = cote.crm;
+  const actif = actifs(conf), r = d.extraction, dos = cote.dos, tous = d.fil.messages_dossier || [];
+  if (dos && d.interne && dos !== d.interne.dos) d.dossier = { ...d.dossier, contact_id: dos.contact_id, recherche_id: dos.recherche_id };
 
   /* Agence et négociateur (le négociateur du dossier reste celui du bien) */
   const ag = trouverAgence(r, rbBien, conf);
@@ -260,6 +267,7 @@ const etapeContact = async (d, crm, conf = {}) => {
   let negoFinal = negoId;
   if (!negoFinal && rbBien && r.bien && r.bien.titre) { const p = negociateurCite(r.bien.titre, (conf.routage && conf.routage.personnes) || []); if (p) { negoFinal = p.id; d.alertes.push(`négociateur trouvé par son nom dans le titre : ${p.nom}`); } }
   d.negociateur = negoFinal;
+  if (rbBien && !rbBien.negociateur_id && rbBien.negociateur_inconnu) d.alertes.push(`négociateur du bien dans Apimo (${rbBien.negociateur_inconnu}) absent de l'équipe de l'application`);
   if (!negoFinal) d.motifs.push("aucun négociateur (bien non trouvé et pas de négociateur par défaut pour l'agence)");
 
   /* Contact */
@@ -289,10 +297,19 @@ const etapeContact = async (d, crm, conf = {}) => {
     if (rc.action === "creer" && !c.email && c.telephone)
       d.alertes.push("e-mail indisponible : fiche CRM identifiée par téléphone, adresse provisoire non distribuable");
   }
-  d.contact = { id: rc.contact ? rc.contact.id : null, action: rc.action, par: rc.par, trace: rc.trace };
+  /* deux logiciels : personne connue seulement dans l'autre → créée là où est le bien, complétée par ce que dit l'autre fiche */
+  const ailleurs = cote.autre && rc.action === "creer" ? cote.autre() : null;
+  if (ailleurs) {
+    const k = ailleurs.contact;
+    c.prenom = c.prenom || k.prenom || undefined; c.nom = c.nom || k.nom || undefined; c.telephone = c.telephone || k.mobile || k.telephone || undefined;
+    rc.trace = rc.trace.concat(`personne déjà connue dans ${ailleurs.logiciel} (fiche ${k.id})`);
+  }
+  if (cote.notes) rc.trace = rc.trace.concat(cote.notes);
+  d.contact = { id: rc.contact ? rc.contact.id : null, action: rc.action, par: rc.par, trace: rc.trace, ...(cote.logiciel ? { logiciel: cote.logiciel } : {}) };
   d.interne = { ...(d.interne || {}), contact_crm: rc.contact || null, rgpd_disponible: typeof crm.confirmerRgpd === "function" };
   /* le contact est le propriétaire (vendeur) du bien : ce n'est pas un acquéreur */
-  if (rbBien && rbBien.proprietaire_id && rc.contact && String(rbBien.proprietaire_id) === String(rc.contact.id)) d.motifs.push("à vérifier : le mail vient du propriétaire du bien (vendeur), pas d'un acquéreur");
+  const proprietaire = rbBien && rbBien.proprietaire_id && (cote.estProprietaire ? await cote.estProprietaire(c, rc.contact) : !!rc.contact && String(rbBien.proprietaire_id) === String(rc.contact.id));
+  if (proprietaire) d.motifs.push("à vérifier : le mail vient du propriétaire du bien (vendeur), pas d'un acquéreur");
 
   /* Origine */
   const siteCfg = r.portail === "site_agence"
@@ -371,6 +388,7 @@ const etapeContact = async (d, crm, conf = {}) => {
     }
   }
   if (ok && actif.action && conf.action_lead && r.message) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" — ").slice(0, 4000), date: d.date_mail || null } });
+  if (cote.adapter) d.actions = cote.adapter(d.actions, { negociateur: negoFinal, portail: r.portail, origine: (d.origine || {}).code });
   d.duree_ms = (d.duree_ms || 0) + Date.now() - t0;
   return d;
 };

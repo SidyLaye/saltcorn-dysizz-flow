@@ -66,6 +66,8 @@ const T = {
   /* empreinte de sens (256 nombres, base64) de chaque mail arrivé jusqu'à l'IA : la cascade le compare aux suivants (lib/leads/cascade.js) */
   empreintes: { name: "ld_empreintes", desc: "Empreintes de sens des mails lus par l'IA (cascade)", index: ["lead"], fields: [
     ["lead", "Integer", { required: true }], ["vecteur", "String"], ["cree_le", "Date"]] },
+  apimo: { name: "ld_apimo", desc: "Copie d'Apimo : biens, empreintes des contacts (ni e-mail ni téléphone en clair), état des lectures", index: ["cle", "numero"], fields: [
+    ["genre", "String", { required: true }], ["numero", "String"], ["cle", "String"], ["valeur", "String"], ["maj_le", "Date"]] },
   champs: { name: "ld_champs", desc: "Chaque valeur lue dans un mail et d'où elle vient", index: ["lead"], fields: [
     ["lead", "Integer", { required: true }], ["champ", "String"], ["valeur", "String"], ["provenance", "String"]] },
   messages: { name: "ld_demande_messages", desc: "Messages des demandes", fields: [["demande", "Integer", { required: true }], ["auteur", "String"], ["admin", "Bool"], ["texte", "String"], ["quand", "Date"]] },

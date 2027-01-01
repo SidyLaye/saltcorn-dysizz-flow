@@ -448,6 +448,27 @@ const creer = (cfg = {}) => {
         throw new Error("réaffectation du contact CRM non confirmée par relecture : " + non_pris.join(", "));
       return { id, ...(non_pris.length ? { non_pris } : {}) };
     },
+    /* Tous les biens d'une agence, tous statuts (rapprochement avec Apimo : crm/deux.js). */
+    biensAgence: async (agence) => {
+      const out = new Map(); let cursor = null;
+      for (let page = 0; page < 50; page++) {
+        const j = await appel("POST", `/products/search?fetch=${FETCH}`, { agency_id: Number(agence), ...(cursor ? { cursor } : { count: 100 }), sort_type: "id", sort_order: "asc" });
+        const l = Array.isArray(j && j.data) ? j.data : [];
+        for (const p of l) if (p && p.id && !out.has(p.id)) out.set(p.id, await versBien(p));
+        const suite = j && (j.next_cursor || (j.meta && j.meta.next_cursor));
+        if (!suite || !l.length || suite === cursor) break;
+        cursor = suite;
+      }
+      /* une agence d'un autre numéro : filtre non appliqué, rien n'est rapproché */
+      return [...out.values()].filter((b) => String(b.agence_id) === String(agence));
+    },
+    /* Date de mandat d'un bien (critère 163), « AAAA-MM-JJ », ou null. */
+    dateMandat: async (id) => {
+      const p = data(await appel("GET", `/products/${Number(id)}?fetch=criteres_text,criteres_number,criteres_fulltext`)) || {};
+      const c = [p.criteres_text, p.criteres_number, p.criteres_fulltext].flatMap((g) => (Array.isArray(g) ? g : [])).find((x) => Number(x.critere_id ?? x.id) === 163);
+      const v = String((c && (c.critere_value ?? c.value)) || ""), fr = v.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      return fr ? `${fr[3]}-${fr[2]}-${fr[1]}` : (v.match(/^\d{4}-\d{2}-\d{2}/) || [])[0] || null;
+    },
     /* Couleur du contact (température du projet). L'identifiant est celui de la palette du site. */
     couleurContact: async (id, couleur) => { await appel("PATCH", `/customers/${Number(id)}`, { color_id: Number(couleur) }); return { id }; },
     /* Suivi (rapprochement) contact ↔ bien ; 409 = déjà suivi, c'est bon. */

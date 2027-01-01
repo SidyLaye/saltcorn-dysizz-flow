@@ -43,8 +43,10 @@ const retention = async () => {
 /* Création de contact restée sans réponse du CRM (panne du 12 au 14/12 : 13 leads jamais repris). Elle se rejoue sans risque :
    le contact est d'abord cherché, et la création demande au CRM de refuser un doublon (« check_duplicate », même e-mail ou
    même téléphone) ; rien d'autre n'a été écrit, le traitement s'arrête à cette étape. Les autres écritures sans réponse
-   restent à vérifier à la main. */
-const creationSansReponse = (e) => e.op === "creerContact" && /résultat d'écriture inconnu/i.test(e.erreur);
+   restent à vérifier à la main. Chez Apimo, la liaison, la recherche, le consentement et la fiche se rejouent aussi : notre code
+   relit d'abord ce qui existe (crm/apimo.js), ou réécrit la même valeur. */
+const REJOUABLE_APIMO = new Set(["lierBien", "creerRecherche", "ajouterConsentement", "majContact"]);
+const rejouableSansReponse = (e) => /résultat d'écriture inconnu/i.test(e.erreur) && (e.op === "creerContact" || (REJOUABLE_APIMO.has(e.op) && /^Apimo /.test(e.erreur)));
 const reprendreCrm = async () => {
   const { reglages } = require("./conf");
   if ((await reglages()).mode !== "reel") return { repris: 0 };
@@ -53,7 +55,7 @@ const reprendreCrm = async () => {
   const fin = new Date(Date.now() - 10 * 60000), debut = new Date(Date.now() - 7 * 864e5);
   const key = S() + ":" + require("./schema").prefixe();
   const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin)
-    .filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !creationSansReponse(e)))
+    .filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !rejouableSansReponse(e)))
     .sort((a,b) => Number(a.id)-Number(b.id));
   const curseur = CURSEURS_CRM.get(key) || 0;
   const rows = [...candidats.filter(x=>Number(x.id)>curseur), ...candidats.filter(x=>Number(x.id)<=curseur)].slice(0,25);

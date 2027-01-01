@@ -10,7 +10,10 @@ const { lireFiche, bloc } = require("./fiche");
 const { detecter, detecterParTexte, dom } = require("./portails");
 
 const RELAIS = /(@|\.)(messagerie\.leboncoin\.fr|email\.green-acres\.com|reply\.properstar\.com|leboncoin\.fr|green-acres\.com|seloger\.com|bienici\.com|lefigaro\.fr|french-property\.com|properstar\.com|giraffe360\.com|ac3-groupe\.com|rightmove\.co\.uk|paruvendu(pro)?\.fr|ma-propriete\.fr|bellespierres\.com|jestim(o|online)\.(com|fr)|ekonsilio\.(fr|com)|octea\.com|vadesecure\.com)$/i;
-const GENERIQUES = /^(no-?reply|noreply|support|contact|info|enquiries|pacontact|pro|service|notification|newsletter)@/i;
+const GENERIQUES = /^(no-?reply|noreply|support|contact|info|enquiries|pacontact|pro|service|notification|newsletter|leads?)@/i;
+/* Relais = une adresse par conversation (Leboncoin, Green-Acres…). L'adresse commune d'un portail (Figaro : leads@…) sert à tous ses prospects :
+   la prendre pour un relais rangeait plusieurs personnes dans le même dossier. */
+const estRelais = (e) => RELAIS.test(e) && !GENERIQUES.test(e);
 
 const vide = () => ({ contact: {}, bien: {}, recherche: {}, message: "", preuves: {} });
 
@@ -293,7 +296,7 @@ const extraire = (mail, conf = {}) => {
   /* une adresse « contact@… » ou « info@… » donnée par le prospect sous un libellé e-mail est la sienne (société) */
   const sousLibelle = (e) => new RegExp("(e-?mail|adresse e-?mail|email address|courriel)\\s*:?\\s*[\\[<(]?\\s*" + e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(texte);
   if (c.email && (RELAIS.test(c.email) || domAgence.some((x) => c.email.endsWith("@" + x)) || (GENERIQUES.test(c.email) && !sousLibelle(c.email)))) {
-    if (RELAIS.test(c.email)) c.email_relais = c.email;
+    if (estRelais(c.email)) c.email_relais = c.email;
     delete c.email; delete r.preuves["contact.email"];
   }
   if (!c.email && r.nature !== "non_lead" && r.nature !== "interne") {
@@ -372,4 +375,4 @@ const extraire = (mail, conf = {}) => {
   return r;
 };
 
-module.exports = { nettoyerNoms, extraire, identifierSite, RELAIS, telephoneDuProspect };
+module.exports = { nettoyerNoms, extraire, identifierSite, RELAIS, estRelais, telephoneDuProspect };

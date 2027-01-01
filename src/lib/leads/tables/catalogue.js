@@ -10,6 +10,7 @@
 const { tables } = require("./schema");
 const { flowApi } = require("./core");
 const { charger } = require("./conf");
+const { estApimo } = require("../crm/apimo-bien");
 
 const G = globalThis[Symbol.for("dysizz-flow.leads.catalogue")] || (globalThis[Symbol.for("dysizz-flow.leads.catalogue")] = { cache: new Map() });
 /* cache par client et par jeu de tables (préfixe) */
@@ -100,7 +101,7 @@ const synchroniser = async ({ complet = false } = {}) => {
     const depuis = !complet && R && R.catalogue_synchro_le ? new Date(new Date(R.catalogue_synchro_le).getTime() - 10 * 60000) : null;
     const debut = new Date(); let n = 0; const vus = new Set();
     for await (const lot of client.catalogue({ depuis })) { await enregistrerBiens(lot); n += lot.length; lot.forEach((b) => vus.add(String(b.id))); }
-    if (!depuis) { const tous = await t.biens.getRows({ supprime: false }); for (const r of tous) if (!r.fictif && !vus.has(String(r.crm_id))) await t.biens.updateRow({ supprime: true }, r.id); }
+    if (!depuis) { const tous = await t.biens.getRows({ supprime: false }); for (const r of tous) if (!r.fictif && !estApimo(r.crm_id) && !vus.has(String(r.crm_id))) await t.biens.updateRow({ supprime: true }, r.id); }
     const etat = `${depuis ? "delta" : "complet"} : ${n} bien(s) le ${debut.toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`;
     if (R) await t.reglages.updateRow({ catalogue_synchro_le: debut, catalogue_etat: etat }, R.id);
     oublier();
@@ -125,7 +126,7 @@ const biensLocaux = async () => {
   if (c && Date.now() - c.t < 60000) return c.biens;
   const t = await tables();
   const R = (await t.reglages.getRows({}, { orderBy: "id", limit: 1 }))[0];
-  const biens = R && R.catalogue_synchro_le ? (await t.biens.getRows({ supprime: false })).filter((r) => !r.fictif).map(versBien) : [];
+  const biens = R && R.catalogue_synchro_le ? (await t.biens.getRows({ supprime: false })).filter((r) => !r.fictif && !estApimo(r.crm_id)).map(versBien) : [];
   G.cache.set(k, { t: Date.now(), biens });
   return biens;
 };
@@ -138,7 +139,8 @@ const fictifsParReference = async (ref) => {
 
 /* CRM « avec catalogue local » : les recherches de biens se font en local, le reste passe au CRM.
    Si le catalogue est vide (pas encore synchronisé), tout passe au CRM. */
-const avecCatalogue = async (crm) => {
+const avecCatalogue = async (crm) => (crm.surImmofacile ? crm.surImmofacile(avecCatalogueLocal) : avecCatalogueLocal(crm));   // avec Apimo : seule la partie Immofacile passe par ce catalogue
+const avecCatalogueLocal = async (crm) => {
   const biens = await biensLocaux().catch(() => []);
   const fictifs = (ref) => fictifsParReference(ref).catch(() => []);
   if (!biens.length) return { ...crm, biensParReference: async (ref) => { const f = await fictifs(ref); return f.length ? f : crm.biensParReference(ref); } };

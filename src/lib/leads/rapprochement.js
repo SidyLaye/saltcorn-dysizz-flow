@@ -13,6 +13,7 @@
    sinon crm.biensParCriteres(criteres, { max }). */
 "use strict";
 const { cle } = require("./texte");
+const { estApimo } = require("./crm/apimo-bien");
 
 const REGLES = { prix_ok: 0.035, prix_proche: 0.10, prix_ko: 0.10, surface_ok_m2: 3, surface_ok: 0.035, surface_ko: 0.10, surface_ko_m2: 8 };
 
@@ -171,6 +172,14 @@ const rapprocher = async (lead, crm, opts = {}) => {
         res.doublon = true;
         return x;
       }
+      /* Immofacile et Apimo ensemble : une référence courte peut désigner un bien d'Apimo et celui d'une autre agence. La boîte de l'agence
+         qui a reçu le mail départage ; sinon le bien dont c'est la référence dans Immofacile, comme avant Apimo */
+      if (c.some((y) => y.apimo)) {
+        const boite = opts.agenceBoite ? c.filter((y) => String(y.agence_id) === String(opts.agenceBoite)) : [];
+        const propres = c.filter((y) => !estApimo(y.id) && refDe(y) === String(requete).trim().toLowerCase());
+        const x = boite.length ? (boite.length === 1 ? boite[0] : null) : propres.length === 1 ? propres[0] : null;
+        if (x) { alertes.push(`référence ${requete} portée par ${c.length} biens (${c.map((y) => y.reference + (y.ville ? " à " + y.ville : "")).join(", ")}) : ${boite.length ? "celui de l'agence qui a reçu le mail" : "celui d'Immofacile"} est retenu`); return x; }
+      }
       res.ambigu = true;
     }
     return null;
@@ -195,7 +204,8 @@ const rapprocher = async (lead, crm, opts = {}) => {
   const chercher = async (v) => {
     const k = v.valeur.toLowerCase();
     const biens = await crm.biensParReference(v.valeur).then((l) => { sansReponse.delete(k); return l || []; }, () => { sansReponse.add(k); return []; });
-    const exacts = biens.filter((x) => String(x.reference).trim().toLowerCase() === k);
+    /* references : les autres écritures exactes de la même fiche (Apimo : « V12 », « V12_V12 », son numéro) */
+    const exacts = biens.filter((x) => [x.reference, ...(x.references || [])].some((y) => String(y).trim().toLowerCase() === k));
     const force = forceRef(v.valeur, v.etape);
     /* référence + suffixe écrite telle quelle dans le mail (« réf. 33074-excl ») : c'est la preuve, pas besoin d'un autre fait */
     const litterale = v.etape === "reference_suffixe" && opts.texte && String(opts.texte).toLowerCase().includes(k);

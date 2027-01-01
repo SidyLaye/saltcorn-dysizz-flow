@@ -257,11 +257,13 @@ const evenement = async (corps, R) => {
       const precedents = (await tb.getRows({ tel9, type: "crm" }, { orderBy: "id", orderDesc: true, limit: 1000 })).map((r) => json(r.donnees, {}))   // 50 ne suffisait pas : essais répétés (17/10), recherche refaite
         .filter((d) => String(d.contact || "") === String(dos.contact_crm)).flatMap((d) => (d.resultats || []).filter((x) => x.fait));
       const avant = (precedents.find((x) => x.op === "couleurContact") || {}).couleur, uneFois = new Set(precedents.map((x) => x.une_fois).filter(Boolean));
-      for (const a of p.crm) {
+      /* Apimo garde la température sur la recherche du contact : elle s'écrit après la création de cette recherche */
+      const niveau = (couleur) => Object.keys(R.couleurs || {}).find((k) => String(R.couleurs[k]) === String(couleur));
+      for (const a of c.deux ? [...p.crm].sort((x, y) => (x.op === "couleurContact") - (y.op === "couleurContact")) : p.crm) {
         const trace = { op: a.op, ...(a.couleur ? { couleur: a.couleur } : {}), ...(a.une_fois ? { une_fois: a.une_fois } : {}) };
         if ((a.op === "couleurContact" && String(a.couleur) === String(avant)) || (a.une_fois && uneFois.has(a.une_fois))) { faits.push({ ...trace, fait: true, deja: true }); continue; }
         try {
-          if (a.op === "couleurContact") await c.couleurContact(dos.contact_crm, a.couleur);
+          if (a.op === "couleurContact") await c.couleurContact(dos.contact_crm, a.couleur, { recherche: dos.recherche_crm, niveau: niveau(a.couleur) });
           else if (a.op === "lierBien") await c.lierBien(dos.contact_crm, a.bien_id);
           else if (a.op === "creerRecherche") {
             /* une recherche par dossier : celle de la phase 1 si elle existe (la qualification est dans l'action), sinon celle du bot */

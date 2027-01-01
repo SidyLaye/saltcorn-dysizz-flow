@@ -161,9 +161,12 @@ test("création de contact sans réponse du CRM : reprise à l'heure suivante (i
   const L = [lead(1, "creerContact", inconnu), lead(2, "lierBien", inconnu, "9"), lead(3, "creerRecherche", inconnu, "9"), lead(4, "majContact", "HTTP 503", "9"), lead(5, "confirmerRgpd", "contact déclaré non conforme dans Immofacile", "9"),
     { ...lead(6, "creerContact", inconnu), recu_le: ilya(15 * JOUR) }];
   L.push({ ...lead(7, "creerContact", inconnu), dossier: JSON.stringify({ execution: { resultats: [{ op: "creerContact", fait: false, erreur: inconnu }, { op: "lierBien", fait: false, erreur: inconnu }] } }) });
+  /* Apimo : chaque écriture est vérifiée avant d'être refaite (rien en double) ; un message d'historique ou une recherche modifiée restent à vérifier */
+  const perdu = "Apimo PUT /agencies/{id}/contacts/{id} : résultat d'écriture inconnu, vérifier avant reprise";
+  ["lierBien", "creerRecherche", "ajouterConsentement", "majContact", "ajouterAction", "majRecherche"].forEach((op, i) => L.push(lead(10 + i, op, perdu, "1500000009")));
   const repris = [];
   conf.reglages = async () => ({ mode: "reel" }); schema.tables = async () => ({ leads: { getRow: async () => ({ contact_crm: "9", dossier: "{}" }) } }); dossier.traiterMail = async (id) => { repris.push(id); };
   reponse = (sql, p) => (/recu_le >= \$1/.test(sql) ? L.filter((l) => l.recu_le >= p[0] && l.recu_le < p[1]) : []);
-  try { const r = await taches.reprendreCrm(); assert.deepEqual(repris.sort(), [101, 104]); assert.equal(r.emails_envoyes, 0); }
+  try { const r = await taches.reprendreCrm(); assert.deepEqual(repris.sort(), [101, 104, 110, 111, 112, 113]); assert.equal(r.emails_envoyes, 0); }
   finally { [conf.reglages, schema.tables, dossier.traiterMail] = vrais; }
 });

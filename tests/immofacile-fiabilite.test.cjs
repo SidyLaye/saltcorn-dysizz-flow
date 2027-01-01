@@ -68,5 +68,21 @@ const config = (fetch) => ({ fetch, secret: async () => "fictif", site_id: "demo
   assert.deepEqual(trouves.map((c) => c.id), [7], "seule l'adresse exacte est gardée");
   await recherche.contactsParEmail("jean.test@exemple.org");
   assert.equal(recus[1].email, "jean.test@exemple.org", "adresse sans tiret bas : inchangée");
+  /* parc entier d'une agence : toutes les pages, une fiche une seule fois, et rien si le filtre n'est pas appliqué */
+  const pages = [];
+  const parc = (agence) => creer(config(async (url, options) => {
+    if (url.endsWith("/client/token/site")) return token();
+    const c = JSON.parse(options.body); pages.push(c);
+    return json(c.cursor ? { data: [{ id: 2, model: "B_B", agency_id: agence }, { id: 3, model: "C_C", agency_id: agence }] } : { data: [{ id: 1, model: "A_A", agency_id: agence }, { id: 2, model: "B_B", agency_id: agence }], next_cursor: "suite" });
+  }));
+  const tous = await parc(5001).biensAgence("5001");
+  assert.deepEqual(tous.map((b) => b.id), [1, 2, 3], "deux pages, sans doublon");
+  assert.deepEqual([pages.length, pages[0].agency_id, pages[0].count, pages[1].cursor], [2, 5001, 100, "suite"]);
+  assert.deepEqual(await parc(9999).biensAgence("5001"), [], "une autre agence que celle demandée n'est jamais rapprochée");
+  /* date de mandat : critère 163, écrit de deux façons, ou absent */
+  const mandat = (criteres) => creer(config(async (url) => (url.endsWith("/client/token/site") ? token() : json({ data: { id: 1, ...criteres } })))).dateMandat(1);
+  assert.equal(await mandat({ criteres_text: [{ critere_id: 163, critere_value: "01/09/2026" }] }), "2026-09-01");
+  assert.equal(await mandat({ criteres_text: [], criteres_number: [{ critere_id: 163, critere_value: "2026-09-01 00:00:00" }] }), "2026-09-01");
+  assert.equal(await mandat({ criteres_text: [{ critere_id: 164, critere_value: "01/09/2026" }] }), null);
   console.log("Immofacile : délais auth/corps, reprises de lectures, absence de doublons d'écriture, mode ombre, jeton partagé et recherche par e-mail échappée OK");
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -25,26 +25,38 @@ const assurer = async (def) => {
     if (!NOM.test(String(c.nom || ""))) throw perm(`nom de champ invalide « ${c.nom} »`);
     if (!c.lien && !TYPES.includes(c.type)) throw perm(`type inconnu pour « ${c.nom} » : ${c.type} (${TYPES.join(", ")}, ou un lien)`);
   }
+  const R = require("./rafraichir"), schema = db.getTenantSchema(), voulus = db.isSQLite ? [] : (def.index || []).filter((f) => NOM.test(f));
+  const absents = (t) => { const la = new Set(t ? t.getFields().map((f) => f.name) : []); return champs.filter((c) => !la.has(c.nom)); };
+  const sansIndex = async () => {
+    if (!voulus.length) return [];
+    const r = await db.query("select indexname from pg_indexes where schemaname = $1 and tablename = $2", [schema, nom]), la = new Set(((r && r.rows) || []).map((x) => x.indexname));
+    return voulus.filter((f) => !la.has(`${nom}_${f}_idx`.slice(0, 63)));
+  };
+  let t = await R.trouverTable(nom);
   const out = { table: nom, creee: false, champs_ajoutes: [] };
-  let t = await require("./rafraichir").trouverTable(nom);
-  if (!t) {
-    const note = await require("./rafraichir").libererNom(nom);
-    if (note) out.note = note;
-    t = await Table.create(nom, { min_role_read: +def.lecture || 1, min_role_write: +def.ecriture || 1, description: def.description || "" });
-    out.creee = true;
-  }
-  const have = new Set(t.getFields().map((f) => f.name));
-  for (const c of champs) {
-    if (have.has(c.nom)) continue;
-    const base = { table: t, name: c.nom, label: c.libelle || c.label || c.nom, required: out.creee ? !!(c.obligatoire || c.required) : false, is_unique: !!(c.unique || c.is_unique) };
-    if (c.lien) await Field.create({ ...base, type: `Key to ${c.lien}`, reftable_name: c.lien, attributes: c.attributes || {} });
-    else await Field.create({ ...base, type: c.type, attributes: { ...(c.options ? { options: c.options } : {}), ...(c.attributes || {}) } });
-    out.champs_ajoutes.push(c.nom);
-  }
-  if (out.creee || out.champs_ajoutes.length) await require("./rafraichir").rafraichir();
-  /* « if not exists » : une requête en erreur annulerait la transaction en cours */
-  if (!db.isSQLite) for (const f of def.index || []) if (NOM.test(f)) await db.query(`create index if not exists "${nom}_${f}_idx" on "${db.getTenantSchema()}"."${nom}" ("${f}")`);
-  return { ...out, t: Table.findOne({ name: nom }) };
+  if (t && !absents(t).length && !(await sansIndex()).length) return { ...out, t };
+  /* Il manque quelque chose : un seul processus à la fois s'en occupe, et il relit d'abord la base. Sa liste des tables peut dater du
+     moment où un autre processus créait cette table, colonne par colonne : il ajouterait des colonnes déjà là, et échouerait à chaque fois. */
+  return require("./verrou").sous("table:" + nom, async () => {
+    try { await require("@saltcorn/data/db/state").getState().refresh_tables(true); } catch (e) { /* rien */ }
+    t = await R.trouverTable(nom);
+    if (!t) {
+      const note = await R.libererNom(nom);
+      if (note) out.note = note;
+      t = await Table.create(nom, { min_role_read: +def.lecture || 1, min_role_write: +def.ecriture || 1, description: def.description || "" });
+      out.creee = true;
+    }
+    for (const c of absents(t)) {
+      const base = { table: t, name: c.nom, label: c.libelle || c.label || c.nom, required: out.creee ? !!(c.obligatoire || c.required) : false, is_unique: !!(c.unique || c.is_unique) };
+      if (c.lien) await Field.create({ ...base, type: `Key to ${c.lien}`, reftable_name: c.lien, attributes: c.attributes || {} });
+      else await Field.create({ ...base, type: c.type, attributes: { ...(c.options ? { options: c.options } : {}), ...(c.attributes || {}) } });
+      out.champs_ajoutes.push(c.nom);
+    }
+    if (out.creee || out.champs_ajoutes.length) await R.rafraichir();
+    /* « if not exists » : une requête en erreur annulerait la transaction en cours */
+    for (const f of await sansIndex()) await db.query(`create index if not exists "${nom}_${f}_idx" on "${schema}"."${nom}" ("${f}")`);
+    return { ...out, t: Table.findOne({ name: nom }) };
+  });
 };
 
 module.exports = { assurer, TYPES };

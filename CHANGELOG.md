@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 2.35.0
+
+### Ajouté
+- Leads et bot : Apimo (API v3) à côté d'Immofacile. Les deux logiciels sont lus ensemble, un bien et une personne n'apparaissent qu'une fois, et chaque lead est écrit dans un seul logiciel. Réglage `apimo` de `crm_reglages`, secret `…_APIMO` ; sans ce réglage, rien ne change. Règles et limites : `docs/apimo.md`.
+- Leads : quand une même référence désigne un bien d'Apimo et celui d'une autre agence, la boîte qui a reçu le mail départage, et le choix est signalé.
+- Leads : la reprise horaire redemande aussi les écritures Apimo restées sans réponse (lien avec le bien, demande, consentement, mise à jour du contact) : chacune relit Apimo avant d'écrire, rien n'est donc créé deux fois.
+
+### Corrigé
+- Leads : l'adresse commune d'un portail (Figaro, `leads@…`), la même pour tous ses prospects, n'est plus prise pour l'adresse relais d'une seule personne. Deux personnes intéressées par le même bien étaient rangées dans le même dossier : le message de l'une pouvait se retrouver dans la demande de l'autre, et une demande de trop était créée.
+- Création ou ajout de champs à une table par plusieurs processus à la fois : un seul s'en occupe, et chacun relit la base avant d'ajouter. Un processus qui avait vu la table pendant sa création essayait sans fin d'ajouter des colonnes déjà là, et ses mails échouaient jusqu'au redémarrage.
+- Leads, Apimo : au-delà d'une page, les listes de contacts, de demandes et de biens sont lues par date de modification et non par position. Apimo mélange d'une page à l'autre les éléments de même date : la liste pouvait être incomplète, et la recherche d'un contact attendait alors la lecture suivante.
+
 ## 2.34.0
 
 ### Ajouté

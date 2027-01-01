@@ -86,6 +86,8 @@ const charger = async () => {
     const lu = await require("../routage-tables").lireRoutage(noms, fuseau || "Europe/Paris", { id });
     conf.routage = { ...lu, personnes: lu.personnes.map((p) => ({ ...p, alias: p.alias || [] })) };
   }
+  /* Apimo : ses utilisateurs sont reconnus dans l'équipe par leur adresse ou leur nom */
+  if (reglagesCrm.apimo) reglagesCrm.apimo = { ...reglagesCrm.apimo, personnes: conf.routage.personnes };
   const crm = { type: R.crm, reglages: reglagesCrm, prefixe: R.prefixe_secrets || "LEADS_CRM", mode: R.mode === "reel" ? "reel" : "ombre" };
   return { conf, crm, reglages: R, idMoteur };
 };

@@ -1,4 +1,4 @@
-/* dysizz-flow 2.34.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.35.0 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.34.0" : "dev";
+    var VERSION2 = true ? "2.35.0" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -93706,7 +93706,8 @@ var require_extraire = __commonJS({
     var { lireFiche, bloc } = require_fiche();
     var { detecter, detecterParTexte, dom } = require_portails();
     var RELAIS = /(@|\.)(messagerie\.leboncoin\.fr|email\.green-acres\.com|reply\.properstar\.com|leboncoin\.fr|green-acres\.com|seloger\.com|bienici\.com|lefigaro\.fr|french-property\.com|properstar\.com|giraffe360\.com|ac3-groupe\.com|rightmove\.co\.uk|paruvendu(pro)?\.fr|ma-propriete\.fr|bellespierres\.com|jestim(o|online)\.(com|fr)|ekonsilio\.(fr|com)|octea\.com|vadesecure\.com)$/i;
-    var GENERIQUES = /^(no-?reply|noreply|support|contact|info|enquiries|pacontact|pro|service|notification|newsletter)@/i;
+    var GENERIQUES = /^(no-?reply|noreply|support|contact|info|enquiries|pacontact|pro|service|notification|newsletter|leads?)@/i;
+    var estRelais = (e) => RELAIS.test(e) && !GENERIQUES.test(e);
     var vide = () => ({ contact: {}, bien: {}, recherche: {}, message: "", preuves: {} });
     var poser = (r, chemin, v, preuve) => {
       if (v === void 0 || v === null || v === "" || typeof v === "number" && !isFinite(v)) return;
@@ -94090,7 +94091,7 @@ var require_extraire = __commonJS({
       const c = r.contact;
       const sousLibelle = (e) => new RegExp("(e-?mail|adresse e-?mail|email address|courriel)\\s*:?\\s*[\\[<(]?\\s*" + e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(texte);
       if (c.email && (RELAIS.test(c.email) || domAgence.some((x) => c.email.endsWith("@" + x)) || GENERIQUES.test(c.email) && !sousLibelle(c.email))) {
-        if (RELAIS.test(c.email)) c.email_relais = c.email;
+        if (estRelais(c.email)) c.email_relais = c.email;
         delete c.email;
         delete r.preuves["contact.email"];
       }
@@ -94193,7 +94194,249 @@ var require_extraire = __commonJS({
       if (images.length) r.images = images;
       return r;
     };
-    module2.exports = { nettoyerNoms, extraire, identifierSite, RELAIS, telephoneDuProspect };
+    module2.exports = { nettoyerNoms, extraire, identifierSite, RELAIS, estRelais, telephoneDuProspect };
+  }
+});
+
+// src/lib/leads/crm/apimo-listes.json
+var require_apimo_listes = __commonJS({
+  "src/lib/leads/crm/apimo-listes.json"(exports2, module2) {
+    module2.exports = {
+      vue: { "1": ["Vis-\xE0-vis", "Obstructed"], "2": ["Aper\xE7u", "Slight"], "3": ["D\xE9gag\xE9e", "Unobstructed"], "4": ["Panoramique", "Panoramic"], "5": ["Externe", "Exterior"], "6": ["Interne", "Interior"] },
+      paysage: { "1": ["Mer", "Sea"], "2": ["Montagnes", "Mountains"], "3": ["Collines", "Hills"], "4": ["Verdure", "Greenery"], "5": ["Monument", "Monument"], "6": ["For\xEAt", "Forest"], "7": ["Rivi\xE8re", "River"], "8": ["Ville", "City"], "9": ["Campagne", "Countryside"], "10": ["Village", "Village"], "11": ["Parc", "Park"], "12": ["Jardin", "Garden"], "13": ["Ciel", "Sky"], "14": ["Cour", "Courtyard"], "15": ["Fleuve", "River"], "16": ["Port", "Harbor"], "17": ["Rue", "Street"], "18": ["Lac", "Lake"], "19": ["Pistes de ski", "Ski slopes"], "20": ["Piscine", "Swimming pool"], "21": ["Golf", "Golf"], "22": ["Vignes", "Vines"], "23": ["Place", "Square"] },
+      chauffage: { "1": ["Convecteur", "Convector"], "2": ["Au sol", "Underfloor"], "3": ["Radiateur", "Radiator"], "4": ["Po\xEAle", "Stove"], "5": ["Climatisation", "Air-conditioning"], "6": ["Central", "Central"], "7": ["Sans chauffage", "Without"], "8": ["Chemin\xE9e", "Fireplace"] },
+      chauffage_acces: { "1": ["Individuel", "Individual"], "2": ["Collectif", "Common"], "3": ["Mixte", "Mixed"], "4": ["Urbain", "District heating"] },
+      energie: { "1": ["Gaz", "Gas"], "2": ["Fioul / Mazout", "Fuel oil"], "3": ["Electrique", "Electric"], "4": ["Bois", "Wood"], "5": ["Solaire", "Solar"], "6": ["Charbon", "Charcoal"], "7": ["Pompe \xE0 chaleur", "Heat pump"], "8": ["G\xE9othermie", "Geothermal"], "9": ["Granul\xE9s/Pellets de bois", "Wood pellet"], "10": ["Eau chaude", "Hot water"], "11": ["A\xE9rothermie", "Aerothermy"], "12": ["Copeaux de bois", "Wood chips"] },
+      eau_chaude: { "1": ["Solaire", "Solar"], "2": ["Chauffe-eau", "Hot water tank"], "3": ["Chaudi\xE8re", "Boiler"], "4": ["Pompe \xE0 chaleur", "Heat pump"] },
+      eau_chaude_acces: { "1": ["Individuelle", "Individual"], "2": ["Collective", "Collective"] },
+      eaux_usees: { "1": ["Fosse septique", "Septic tank"], "2": ["Tout \xE0 l'\xE9gout", "Main drainage"], "3": ["Station d'\xE9puration", "Treatment plant"], "4": ["Fosse toutes eaux", "Grey-water pit"], "5": ["Micro-station d'\xE9puration", "Micro sewage treatment"] },
+      etat: { "1": ["\xC0 rafra\xEEchir", "Requires updating"], "3": ["Bon \xE9tat", "Good condition"], "5": ["\xC0 r\xE9nover", "Requires renovation"], "6": ["Excellent \xE9tat", "Excellent condition"], "7": ["Brut de b\xE9ton", "Structural shell"], "8": ["Neuf", "New"] },
+      standing: { "1": ["Standing", "High standard"], "2": ["Luxe", "Luxury"], "3": ["Grand Luxe", "High luxury"], "4": ["Grand ensemble", "Housing estate"], "5": ["Normal", "Regular"] },
+      exposition: { "1": ["Est", "East"], "2": ["Nord", "North"], "3": ["Ouest", "West"], "4": ["Sud", "South"], "5": ["Nord-est", "North-east"], "6": ["Sud-est", "South-east"], "7": ["Sud-ouest", "South-west"], "8": ["Nord-ouest", "North-west"] },
+      construction: { "1": ["Bois", "Timber"], "2": ["Bois d'ing\xE9nierie", "Engineered wood"], "3": ["Pierre", "Stone"], "4": ["Brique", "Brick"], "5": ["B\xE9ton", "Concrete"], "6": ["B\xE9ton arm\xE9", "Reinforced concrete"], "7": ["Charpente en bois", "Wood frame"], "8": ["Charpente d'acier", "Steel frame"], "9": ["Charpente en b\xE9ton arm\xE9", "Reinforced concrete frame"], "10": ["Mur de cisaillement", "Shear wall"], "11": ["Bloc de b\xE9ton", "Concrete block"], "12": ["Pierre de taille", "Dimension stone"], "13": ["Brique monolithe", "Monolith brick"], "14": ["Panneau", "Panel"], "15": ["Ossature bois", "Wood frame"], "16": ["Ossature m\xE9tallique", "Metal frame"], "17": ["Brique de terre", "Mudbrick"], "18": ["Parpaing", "Cinder block"], "19": ["B\xE9ton cellulaire", "Aerated concrete"], "20": ["M\xE2chefer", "Clinker"], "21": ["Pis\xE9", "Rammed earth"], "22": ["Bloc coffrant isolant", "Insulated shuttering block"], "23": ["Massif", "Solid masonry"] },
+      soustype: { "1": ["Triplex", "Triplex"], "2": ["Terrain constructible", "Building land"], "3": ["Terrain inconstructible", "Not constructible land"], "4": ["Penthouse", "Penthouse"], "5": ["Appartement", "Apartment"], "6": ["Studio", "Studio"], "7": ["Ch\xE2teau", "Castle"], "8": ["Commerce", "Business"], "9": ["Duplex", "Duplex"], "10": ["Manoir", "Manor house"], "11": ["Ferme", "Farm"], "12": ["Loft", "Loft"], "13": ["Maison de village", "Village house"], "14": ["Villa", "Villa"], "15": ["Appartement villa", "Apartment villa"], "16": ["Grange", "Barn"], "17": ["Ruine", "Ruin"], "18": ["Maison", "House"], "19": ["Propri\xE9t\xE9", "Property"], "20": ["Ensemble immobilier", "Housing estate"], "21": ["Moulin", "Mill"], "22": ["Garage", "Carpark"], "23": ["Fermette", "Farmhouse"], "24": ["Immeuble", "Building"], "25": ["Maison de ville", "Townhouse"], "26": ["Mobile home", "Mobile home"], "27": ["Chaumi\xE8re", "Cottage"], "28": ["Chambre", "Bedroom"], "29": ["Hangar", "Hangar"], "30": ["Mas", "Mas"], "31": ["Local", "Local"], "32": ["Chalet", "Chalet"], "33": ["Local commercial", "Retail space"], "34": ["Fonds de commerce", "Business assets"], "35": ["Droit au bail", "Right to the lease"], "36": ["Bureau", "Office"], "37": ["H\xF4tel particulier", "Mansion"], "38": ["G\xE9rance", "Management"], "39": ["Exploitation agricole", "Agricultural exploitation"], "40": ["Cave", "Cellar"], "41": ["Entrep\xF4t", "Warehouse"], "42": ["Remise", "Woodshed"], "43": ["Parking", "Parking"], "44": ["H\xF4tel", "Hotel"], "45": ["Haras", "Stud farm"], "46": ["Terrain", "Plot of land"], "47": ["Bastide", "Bastide"], "48": ["Bastidon", "Bastidon"], "49": ["Entreprise", "Company"], "50": ["Propri\xE9t\xE9 viticole", "Vineyard property"], "51": ["Yacht", "Motor Yacht"], "52": ["P\xE9niche", "Narrow boat"], "53": ["Voilier", "Sailing Yacht"], "54": ["Catamaran", "Catamaran"], "55": ["Domaine \xE9questre", "Equestrian estate"], "56": ["Maison d'h\xF4tes", "Bed and breakfast"], "57": ["G\xEEte", "G\xEEte"], "58": ["Riad", "Riad"], "59": ["Box", "Box"], "60": ["Attique", "Attic"], "61": ["Arcade", "Arcade"], "62": ["Boutique", "Retail shop"], "63": ["Atelier", "Workshop"], "64": ["Shophouse", "Shophouse"], "65": ["Borey", "Borey"], "66": ["Condo", "Condo"], "67": ["Usine", "Factory"], "68": ["Appart'h\xF4tel", "Serviced apartment"], "69": ["Villa jumel\xE9e", "Twin Villa"], "70": ["Maison de plain-pied", "Single-storey house"], "71": ["Maison jumel\xE9e", "Semi-detached house"], "72": ["Bungalow", "Bungalow"], "73": ["Maison de plage", "Beach house"], "74": ["Place de port", "Berth"], "77": ["\xCEle priv\xE9e", "Private island"], "78": ["Terrain r\xE9sidentiel", "Residential land"], "79": ["Terrain commercial", "Commercial land"], "80": ["Lotissement", "Subdivision"], "81": ["Domaine de chasse", "Game reserve"], "82": ["Bateau \xE0 moteur", "Motorboat"], "83": ["Maison individuelle", "Detached house"], "84": ["Ranch", "Ranch"], "85": ["Lac", "Lake"], "87": ["Atelier artisanal", "Craft Workshop"], "88": ["Pavillon", "Pavilion"], "89": ["Cellier", "Cellar"], "90": ["Grenier", "Attic"], "96": ["Masseria", "Masseria"], "97": ["Nuraghe", "Nuraghe"], "98": ["Palais", "Palace"], "100": ["Trullo", "Trullo"], "101": ["Maison plurifamiliale", "Multi-family house"], "102": ["Terratetto", "Terratetto"], "103": ["Terrain agricole", "Agricultural land"], "104": ["Local et fonds de commerce", "Local & Business assets"], "105": ["Batiment historique", "Conservation House"], "110": ["Maisonette", "Tiny house"], "111": ["D\xE9pendance", "Outbuilding"], "112": ["Refuge", "Mountain hut"], "113": ["Appartement type maison", "Maisonette apartment"], "114": ["Appartement de plain-pied", "Ground floor apartment"], "115": ["Cabinet", "Professional office"], "116": ["Maison pr\xE9fabriqu\xE9e", "Prefab house"], "117": ["Lamia", "Lamia"] },
+      piece: { "1": "Chambre", "2": "Salon", "3": "Cuisine", "4": "Garage", "5": "Parking", "6": "Cave", "7": "Abri de jardin", "8": "Salle de bains", "9": "Buanderie", "10": "Bureau", "11": "Couloir", "12": "D\xE9gagement", "13": "Salle de douche", "14": "Dressing", "15": "Entr\xE9e", "16": "Toilettes", "17": "V\xE9randa", "18": "Terrasse", "19": "Solarium", "20": "S\xE9jour", "21": "Salle de jeux", "22": "Salle \xE0 manger", "23": "Pool house", "24": "Placard", "25": "Non exploit\xE9", "26": "Loggia", "27": "Grenier", "28": "Autre", "29": "Mezzanine", "30": "Cellier", "31": "Local technique", "32": "Atelier", "33": "Studio", "34": "Loft", "35": "Biblioth\xE8que", "36": "Penderie", "37": "Cour", "38": "Palier", "39": "Lingerie", "40": "Sous-sol", "41": "Salle de bains / toilettes", "42": "Salle de douche / toilettes", "43": "Balcon", "44": "Salle de sport", "45": "Bo\xEEte de nuit", "46": "Cin\xE9ma", "47": "Salle de r\xE9ception", "48": "D\xE9barras", "49": "Jardin", "50": "Parc", "51": "Terrain", "52": "Patio", "53": "Chambre parentale", "54": "Suite", "55": "Remise", "56": "Appartement", "57": "Cabine", "58": "Grange", "59": "D\xE9pendance", "60": "Local \xE0 v\xE9los", "61": "Local \xE0 skis", "62": "Local \xE0 poubelles", "63": "Hammam", "64": "Piscine int\xE9rieure", "65": "Salle de pri\xE8re", "66": "Sauna", "67": "Mirador", "68": "Salle", "69": "Salle de r\xE9union", "70": "Chambre de service", "71": "Studio de service", "72": "Double r\xE9ception", "73": "Triple r\xE9ception", "74": "Parking int\xE9rieur", "75": "Parking ext\xE9rieur", "76": "Stock / R\xE9serve", "77": "Commerce", "78": "Caf\xE9t\xE9ria", "79": "Lot", "80": "Entrep\xF4t", "81": "Logement", "82": "Arcade", "83": "Maison", "84": "Escalier", "85": "Box", "86": "Carnotzet", "87": "Panic room", "88": "Open space", "89": "Hall", "90": "Pi\xE8ce de vie", "91": "Cuisine d'\xE9t\xE9", "92": "Spa", "93": "Galerie", "94": "Hangar \xE0 bateaux", "95": "Salle \xE0 manger/Cuisine", "96": "Cuisine \xE9quip\xE9e", "97": "Cuisine semi-\xE9quip\xE9e", "98": "Cuisine d'angle", "99": "Kitchenette", "100": "Cuisine am\xE9ricaine", "101": "Parcelle", "102": "Porche", "103": "S\xE9jour/cuisine", "104": "Chambre d'enfants", "105": "Vestiaire", "106": "Hall d'entr\xE9e", "107": "Toilette PMR", "108": "Atelier artisanal", "109": "Cave \xE0 vin", "110": "Plateau", "112": "\xC9curie", "113": "Jardin d'hiver", "114": "Chambre froide", "115": "Chambre PMR", "116": "Office", "117": "Pi\xE8ce de loisirs" },
+      niveau: { "1": "Rez-de-chauss\xE9e", "2": "Dernier \xE9tage", "3": "1er", "4": "2\xE8me", "5": "3\xE8me", "6": "4\xE8me", "7": "5\xE8me", "8": "6\xE8me", "9": "7\xE8me", "10": "8\xE8me", "11": "9\xE8me", "12": "10\xE8me", "13": "11\xE8me", "14": "12\xE8me", "15": "13\xE8me", "16": "14\xE8me", "17": "15\xE8me", "18": "16\xE8me", "19": "17\xE8me", "20": "18\xE8me", "21": "19\xE8me", "22": "20\xE8me", "23": "Rez-de-jardin", "24": "Entresol", "25": "-1", "26": "-2", "27": "-3", "28": "-4", "29": "Sous-sol", "30": "Plain-pied", "31": "21\xE8me", "32": "22\xE8me", "33": "23\xE8me", "34": "24\xE8me", "35": "25\xE8me", "36": "26\xE8me", "37": "27\xE8me", "38": "28\xE8me", "39": "29\xE8me", "40": "30\xE8me", "41": "31\xE8me", "42": "32\xE8me", "43": "33\xE8me", "44": "34\xE8me", "45": "35\xE8me", "46": "36\xE8me", "47": "37\xE8me", "48": "38\xE8me", "49": "39\xE8me", "50": "40\xE8me", "51": "-5", "52": "-6", "53": "-7", "54": "-8", "55": "-9", "56": "-10", "57": "41\xE8me", "58": "42\xE8me", "59": "43\xE8me", "60": "44\xE8me", "61": "45\xE8me", "62": "46\xE8me", "63": "47\xE8me", "64": "48\xE8me", "65": "49\xE8me", "66": "50\xE8me", "67": "51", "68": "52", "69": "53", "70": "54", "71": "55", "72": "56", "73": "57", "74": "58", "75": "59", "76": "60", "77": "Sur\xE9lev\xE9", "78": "61", "79": "62", "80": "63", "81": "64", "82": "65", "83": "66", "84": "67", "85": "68", "86": "69", "87": "70", "88": "71", "89": "72", "90": "73", "91": "74", "92": "75", "93": "76", "94": "77", "95": "78", "96": "79", "97": "80", "98": "81", "99": "82", "100": "83", "101": "84", "102": "85", "103": "86", "104": "87", "105": "88", "106": "89", "107": "90", "108": "91", "109": "92", "110": "93", "111": "94", "112": "95", "113": "96", "114": "97", "115": "98", "116": "99", "117": "100" }
+    };
+  }
+});
+
+// src/lib/leads/crm/apimo-bien.js
+var require_apimo_bien = __commonJS({
+  "src/lib/leads/crm/apimo-bien.js"(exports2, module2) {
+    "use strict";
+    var { typeBien } = require_valeurs();
+    var { cle } = require_texte();
+    var LISTES = require_apimo_listes();
+    var DECALAGE = 15e8;
+    var PLAFOND = 2147483647;
+    var estApimo = (id) => /^\d{10}$/.test(String(id ?? "")) && +id >= DECALAGE && +id <= PLAFOND;
+    var numero = (id) => DECALAGE + Number(id);
+    var brut = (id) => Number(id) - DECALAGE;
+    var n = (x) => {
+      const v = x === null || x === void 0 || x === "" ? NaN : Number(x);
+      return Number.isFinite(v) && v > 0 ? v : null;
+    };
+    var liste = (x) => Array.isArray(x) ? x : [];
+    var jour = (x) => /^\d{4}-\d{2}-\d{2}/.test(String(x || "")) && String(x) >= "1971" ? String(x).slice(0, 10) : null;
+    var heureParis = (d) => new Date(d).toLocaleString("sv-SE", { timeZone: "Europe/Paris" });
+    var instant = (x) => {
+      const t = String(x || "").replace(" ", "T");
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(t)) return null;
+      const ete = /* @__PURE__ */ new Date(t + "+02:00");
+      if (isNaN(ete)) return null;
+      return (heureParis(ete) === t.replace("T", " ") ? ete : /* @__PURE__ */ new Date(t + "+01:00")).toISOString();
+    };
+    var STATUTS = { 1: "EnCours", 20: "Prospection", 21: "Suspendu", 22: "SousOffre", 24: "Compromis", 25: "Compromis", 30: "Vendu" };
+    var TYPES2 = { 1: "appartement", 2: "maison", 3: "terrain", 4: "local", 6: "immeuble", 7: "local", 9: "local" };
+    var PAYS = { FR: "France", MU: "Maurice" };
+    var versBien = (p, { agences = {}, connexions = [] } = {}) => {
+      const ref = String(p.reference ?? "").trim() || String(p.id), id = String(p.id), u = p.user || {}, ville = p.city && p.city.name || null, france = !p.country || p.country === "FR";
+      const cp = france ? (String(p.city && p.city.zipcode || "").match(/^\d{5}$/) || [])[0] || null : null;
+      const sous = p.subtype && LISTES.soustype[p.subtype] ? LISTES.soustype[p.subtype][0] : "";
+      const agence = agences[String(p.agency)];
+      return {
+        id: numero(p.id),
+        apimo: Number(p.id),
+        agence_apimo: Number(p.agency),
+        reference: ref,
+        references: [.../* @__PURE__ */ new Set([ref, `${ref}_${ref}`, id, `${id}_${id}`])],
+        prix: p.price && !p.price.hide ? n(p.price.value) : null,
+        surface: p.area && (p.area.unit == null || +p.area.unit === 1) ? n(p.area.value) : null,
+        pieces: n(p.rooms),
+        chambres: n(p.bedrooms),
+        type: typeBien(sous) || TYPES2[p.type] || "",
+        ville,
+        code_postal: cp,
+        ville_id: p.city && p.city.id || null,
+        pays: p.country || "FR",
+        statut: +p.step === 4 ? "Archive" : +p.status === 1 && +p.step !== 1 ? "Suspendu" : STATUTS[p.status] || "Archive",
+        supprime: +p.step === 4,
+        /* publié sur un portail : oui ; aucun portail connu : inconnu (Apimo n'a pas de case « site »), jamais « non » */
+        diffuse: liste(p.exchanges).some((x) => x && !connexions.map(String).includes(String(x.provider))) ? true : null,
+        ville_reelle: p.original_city && p.original_city.name || ville,
+        code_postal_reel: cp,
+        utilisateur: u.id ? { id: Number(u.id), nom: [u.firstname, u.lastname].filter(Boolean).join(" ") || null, email: u.email || null } : null,
+        negociateur_id: null,
+        proprietaire_id: null,
+        agence_id: agence != null && agence !== "" ? isFinite(+agence) ? +agence : agence : null,
+        transaction: [2, 3].includes(+p.category) ? "location" : "vente",
+        date_mandat: jour(p.agreement && p.agreement.start_at),
+        maj_le: instant(p.updated_at)
+      };
+    };
+    var photosDe = (p) => liste(p.pictures).filter((x) => x && x.internet !== 0 && x.internet !== false && /^https:\/\//.test(x.url || "")).sort((a, b) => (a.rank || 0) - (b.rank || 0)).map((x) => x.url);
+    var P = { sejour: [20, 103, 2, 90], terrain: [51], bains: [8, 41], eau: [13, 42], wc: [16, 107, 41, 42], balcon: [43], terrasse: [18], garage: [4, 85], parking: [5, 74, 75], cave: [6, 109], jardin: [49], veranda: [17], soussol: [40] };
+    var SERVICES = {
+      3: [102, "Acc\xE8s PMR"],
+      4: [112, "Climatisation"],
+      5: [227, "Alarme"],
+      6: [41, "Ascenseur"],
+      7: [145, "Gardien"],
+      9: [156, "Interphone"],
+      11: [110, "Piscine"],
+      13: [111, "Tennis"],
+      16: [214, "Portail \xE9lectrique"],
+      29: [240, "Puits"],
+      36: [213, "Visiophone"],
+      47: [94, "Meubl\xE9"],
+      75: [2138, "Fibre Optique"],
+      116: [2760, "Panneau Solaire"],
+      130: [2760, "Panneau Solaire"],
+      2: [119, "Chemin\xE9e", "texte"],
+      136: [187, "Cloture", "texte"]
+    };
+    var AUTRES = {
+      8: "Double vitrage",
+      12: "Porte blind\xE9e",
+      14: "Arrosage",
+      15: "Barbecue",
+      18: "Abri de voiture",
+      19: "Maison de gardien",
+      21: "Aspiration centralis\xE9e",
+      22: "Volets roulants \xE9lectriques",
+      26: "Jacuzzi",
+      27: "Sauna",
+      37: "Vid\xE9o surveillance",
+      45: "Spa",
+      46: "Domotique",
+      72: "Adoucisseur d'eau",
+      73: "Triple vitrage",
+      74: "Forage",
+      78: "Po\xEAle \xE0 bois",
+      79: "Po\xEAle \xE0 granul\xE9s",
+      114: "Salle de sport",
+      115: "Borne voiture \xE9lectrique",
+      125: "Piscine en copropri\xE9t\xE9"
+    };
+    var annonceDe = (p) => {
+      const criteres = [], add = (id, nom, valeur, nature, en) => {
+        if (valeur != null && valeur !== "" && !criteres.some((c) => c.id === id)) criteres.push({ id, nom, valeur, nature, ...en ? { valeur_en: en } : {} });
+      };
+      const nombre = (id, nom, v) => add(id, nom, n(v), "nombre"), coche = (id, nom, oui) => {
+        if (oui) add(id, nom, true, "case");
+      };
+      const choix = (id, nom, l, codes, sep = ", ") => {
+        const v = [].concat(codes ?? []).map((c) => l[String(c)]).filter(Boolean);
+        if (v.length) add(id, nom, v.map((x) => x[0]).join(sep), "texte", v.every((x) => x[1]) ? v.map((x) => x[1]).join(sep) : null);
+      };
+      const A = liste(p.areas), F = p.floor || {}, H = p.heating || {}, W = p.water || {}, V = p.view || {}, C = p.construction || {}, S = liste(p.services).map(Number);
+      const de = (k) => A.filter((a) => a && P[k].includes(+a.type)), compte = (k) => de(k).reduce((t, a) => t + (n(a.number) || 1), 0) || null;
+      const mesure = (k) => {
+        const l = de(k);
+        return l.length && l.every((a) => (n(a.number) || 1) === 1 && n(a.area)) ? +l.reduce((t, a) => t + +a.area, 0).toFixed(2) : null;
+      };
+      const bien = versBien(p);
+      choix(27, "Type de bien", LISTES.soustype, p.subtype);
+      add(28, "Type de transaction", bien.transaction === "location" ? "A louer" : "A vendre", "texte");
+      nombre(30, "Prix", bien.prix);
+      nombre(33, "Nombre pi\xE8ces", bien.pieces);
+      nombre(34, "Surface", bien.surface);
+      nombre(38, "Chambres", bien.chambres);
+      const sejour = P.sejour.map((t) => A.find((a) => a && +a.type === t && n(a.area) && (n(a.number) || 1) === 1)).find(Boolean);
+      if (sejour) nombre(35, "Surface s\xE9jour", sejour.area);
+      nombre(36, "Surface terrain", mesure("terrain") || (+p.type === 3 ? bien.surface : null));
+      nombre(1996, "Surface Jardin", mesure("jardin"));
+      coche(2166, "Jardin", compte("jardin"));
+      nombre(1937, "Surface terrasse", mesure("terrasse"));
+      nombre(43, "Salle(s) de bains", compte("bains"));
+      nombre(44, "Salle(s) d'eau", compte("eau"));
+      nombre(171, "WC", compte("wc"));
+      nombre(46, "Nombre balcons", compte("balcon"));
+      nombre(47, "Nombre de terrasses", compte("terrasse"));
+      nombre(48, "Nombre garages/Box", compte("garage"));
+      nombre(49, "Nombre places parking", compte("parking"));
+      nombre(50, "Cave(s)", compte("cave"));
+      coche(118, "V\xE9randa", compte("veranda"));
+      coche(109, "Sous-sol", compte("soussol"));
+      const K = A.map((a) => a && +a.type);
+      const cuisine = [[100, "Am\xE9ricaine", "open-plan"], [96, "Equip\xE9e", "equipped"], [99, "Kitchenette", "kitchenette"]].filter(([t]) => K.includes(t));
+      if (cuisine.length) add(42, "Cuisine", cuisine.map((x) => x[1]).join(" "), "texte", cuisine.map((x) => x[2]).join(", "));
+      if (n(F.value) && F.value !== "last") nombre(39, "Etage", F.value);
+      coche(1760, "Rez de chauss\xE9e", +F.type === 1);
+      coche(1754, "Dernier Etage", +F.type === 2 || F.value === "last");
+      coche(217, "Plain-pied", +F.type === 30);
+      nombre(40, "Nombre niveaux", F.levels);
+      nombre(100, "Nombre \xE9tages", F.floors);
+      choix(45, "Type Chauffage", LISTES.chauffage_acces, H.access);
+      choix(98, "M\xE9ca. Chauffage", LISTES.chauffage, liste(H.devices).length ? H.devices : H.device);
+      choix(99, "Mode Chauffage", LISTES.energie, liste(H.types).length ? H.types : H.type, " + ");
+      choix(101, "Eau chaude", LISTES.eau_chaude, W.hot_device);
+      choix(120, "Assainissement", LISTES.eaux_usees, W.waste);
+      if (n(C.construction_year) && +C.construction_year > 1e3) nombre(51, "Ann\xE9e construction", C.construction_year);
+      choix(113, "Construction", LISTES.construction, C.method, " + ");
+      choix(92, "Etat g\xE9n\xE9ral", LISTES.etat, p.condition);
+      if (+p.standing !== 4) choix(93, "Standing", LISTES.standing, p.standing);
+      choix(97, "Exposition", LISTES.exposition, p.orientations);
+      const vue = [LISTES.vue[V.type], ...liste(V.landscape).map((x) => LISTES.paysage[x])].filter(Boolean);
+      if (vue.length) add(154, "Vue", vue.map((x) => x[0]).join(", "), "texte", vue.map((x) => x[1]).join(", "));
+      for (const s of S) {
+        if (SERVICES[s]) {
+          const [id, nom, nature] = SERVICES[s];
+          add(id, nom, nature ? "Oui" : true, nature || "case");
+        } else if (AUTRES[s]) coche(9e6 + s, AUTRES[s], true);
+      }
+      const R = new Map(liste(p.regulations).map((x) => [+x.type, x])), lettre = (t) => {
+        const x = R.get(t), l = String(x && x.label || "").trim();
+        return /^[A-G]$/.test(l) ? l : null;
+      }, val = (t) => (R.get(t) || {}).value;
+      if (lettre(1) || lettre(166)) {
+        add(1831, "Consommation \xE9nergie primaire", lettre(1) || lettre(166), "texte");
+        nombre(1944, "Valeur consommation \xE9nergie primaire", val(1));
+        const d = jour((R.get(1) || {}).date);
+        if (d) add(1850, "Date \xE9tablissement Diagnostic Energ\xE9tique", d.split("-").reverse().join("/"), "texte");
+        nombre(2736, "Montant minimum estim\xE9 des d\xE9penses annuelles d'\xE9nergie pour un usage standard", val(120));
+        nombre(2737, "Montant maximum estim\xE9 des d\xE9penses annuelles d'\xE9nergie pour un usage standard", val(121));
+        nombre(2795, "Valeur consommation \xE9nergie finale", val(145));
+      }
+      if (lettre(2) || lettre(167)) {
+        add(1832, "Gaz Effet de Serre", lettre(2) || lettre(167), "texte");
+        nombre(1950, "Valeur Gaz Effet de serre", val(2));
+      }
+      nombre(89, "Taxe Fonci\xE8re", val(22));
+      nombre(2174, "Surface loi Carrez", val(3));
+      if (PAYS[bien.pays]) add(1725, "Pays", PAYS[bien.pays], "texte");
+      const descriptions = liste(p.comments).filter((d) => d && (d.title || d.comment || d.comment_full)).map((d) => ({ langue: String(d.language || ""), titre: d.title || "", texte: d.comment_full || d.comment || "" }));
+      const pieces = A.filter((a) => a && LISTES.piece[a.type]).map((a) => ({
+        piece: LISTES.piece[a.type] + ((n(a.number) || 1) > 1 ? ` (${a.number})` : ""),
+        surface: n(a.area),
+        niveau: a.floor && LISTES.niveau[a.floor.type] || "",
+        commentaire: (liste(a.comments).find((c) => c && c.language === "fr") || {}).comment || ""
+      }));
+      return { criteres, descriptions, pieces: [...pieces.filter((x) => !x.niveau), ...pieces.filter((x) => x.niveau)] };
+    };
+    var convertir = (p, o) => ({ ...versBien(p, o), photos: photosDe(p), annonce: annonceDe(p) });
+    var fusionAnnonce = (a, i) => {
+      if (!a || !i) return a || i || null;
+      const noms = new Set(a.criteres.map((c) => cle(c.nom))), ids = new Set(a.criteres.map((c) => +c.id));
+      const langues = new Set(a.descriptions.filter((d) => d.texte).map((d) => d.langue));
+      return {
+        criteres: [...a.criteres, ...liste(i.criteres).filter((c) => !ids.has(+c.id) && !noms.has(cle(c.nom)))],
+        descriptions: [...a.descriptions.filter((d) => d.texte), ...liste(i.descriptions).filter((d) => !langues.has(d.langue))],
+        pieces: a.pieces.length ? a.pieces : liste(i.pieces)
+      };
+    };
+    module2.exports = { DECALAGE, estApimo, numero, brut, versBien, annonceDe, photosDe, convertir, fusionAnnonce, instant, heureParis, jour, STATUTS };
   }
 });
 
@@ -94202,6 +94445,7 @@ var require_rapprochement = __commonJS({
   "src/lib/leads/rapprochement.js"(exports2, module2) {
     "use strict";
     var { cle } = require_texte();
+    var { estApimo } = require_apimo_bien();
     var REGLES = { prix_ok: 0.035, prix_proche: 0.1, prix_ko: 0.1, surface_ok_m2: 3, surface_ok: 0.035, surface_ko: 0.1, surface_ko_m2: 8 };
     var ecart = (a, b) => Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1);
     var formeVille = (v) => cle(v).replace(/\b(sainte|ste)\b/g, "ste").replace(/\b(saint|st)\b/g, "st").replace(/\s+/g, "");
@@ -94357,6 +94601,15 @@ var require_rapprochement = __commonJS({
             res.doublon = true;
             return x;
           }
+          if (c.some((y) => y.apimo)) {
+            const boite = opts.agenceBoite ? c.filter((y) => String(y.agence_id) === String(opts.agenceBoite)) : [];
+            const propres = c.filter((y) => !estApimo(y.id) && refDe(y) === String(requete).trim().toLowerCase());
+            const x = boite.length ? boite.length === 1 ? boite[0] : null : propres.length === 1 ? propres[0] : null;
+            if (x) {
+              alertes.push(`r\xE9f\xE9rence ${requete} port\xE9e par ${c.length} biens (${c.map((y) => y.reference + (y.ville ? " \xE0 " + y.ville : "")).join(", ")}) : ${boite.length ? "celui de l'agence qui a re\xE7u le mail" : "celui d'Immofacile"} est retenu`);
+              return x;
+            }
+          }
           res.ambigu = true;
         }
         return null;
@@ -94383,7 +94636,7 @@ var require_rapprochement = __commonJS({
           sansReponse.add(k);
           return [];
         });
-        const exacts = biens.filter((x) => String(x.reference).trim().toLowerCase() === k);
+        const exacts = biens.filter((x) => [x.reference, ...x.references || []].some((y) => String(y).trim().toLowerCase() === k));
         const force = forceRef(v.valeur, v.etape);
         const litterale = v.etape === "reference_suffixe" && opts.texte && String(opts.texte).toLowerCase().includes(k);
         const hit = await essayer(v.etape, v.valeur, exacts, litterale ? 0 : force === "faible" || v.etape === "reference_suffixe" ? Math.max(v.min, 1) : v.min, litterale ? "forte" : force);
@@ -95091,7 +95344,7 @@ var require_lecture = __commonJS({
           const e = V.email(c.email);
           if (!e || domA.some((x) => e.endsWith("@" + x))) delete c.email;
           else if (X.RELAIS.test(e)) {
-            c.email_relais = c.email_relais || e;
+            if (X.estRelais(e)) c.email_relais = c.email_relais || e;
             delete c.email;
           } else c.email = e;
         }
@@ -95704,6 +95957,10 @@ var require_traiter = __commonJS({
       ].filter((x) => x !== null).join("\r\n");
       return { nom: `demande-${jourIso(mail.date || mail.date_envoi)}.eml`, type: "message/rfc822", base64: Buffer.from(txt, "utf8").toString("base64") };
     };
+    var agenceDeBoite = (r, conf) => {
+      const dest = String(r.destinataire || "").toLowerCase();
+      return dest ? (conf.agences || []).find((x) => (x.boites || []).some((b) => b && dest.includes(String(b).toLowerCase()))) : void 0;
+    };
     var trouverAgence = (r, bien, conf) => {
       const A = conf.agences || [];
       const parId = (id) => id != null && id !== "" ? A.find((x) => String(x.id) === String(id)) : null;
@@ -95720,8 +95977,7 @@ var require_traiter = __commonJS({
         const a2 = A.find((x) => String(x.id) === String(r.agence_crm) || String(x.id_crm || "") === String(r.agence_crm));
         if (a2) return { agence: a2, par: "compte de l'agence sur le portail" };
       }
-      const dest = String(r.destinataire || "").toLowerCase();
-      const a = A.find((x) => (x.boites || []).some((b) => dest.includes(String(b).toLowerCase())));
+      const a = agenceDeBoite(r, conf);
       if (a) return { agence: a, par: "bo\xEEte de r\xE9ception" };
       if (r.agence_nommee) {
         const k = r.agence_nommee.toLowerCase();
@@ -95730,10 +95986,10 @@ var require_traiter = __commonJS({
       }
       return { agence: null, par: null };
     };
-    var choisirDossier = (liste, { bienId, references = [], relais }) => {
+    var choisirDossier = (liste, { bienId, autreId, references = [], relais }) => {
       if (!liste || !liste.length) return null;
       const recents = liste.slice().sort((a, b) => String(b.maj_le || "").localeCompare(String(a.maj_le || "")));
-      if (bienId) return recents.find((d) => String(d.bien_id) === String(bienId)) || null;
+      if (bienId) return recents.find((d) => d.bien_id != null && [bienId, autreId].some((x) => x != null && String(x) === String(d.bien_id))) || null;
       const refs = references.map((x) => String(x).toLowerCase());
       const parRef = recents.find((d) => d.reference && refs.includes(String(d.reference).toLowerCase()));
       if (parRef) return parRef;
@@ -95770,6 +96026,7 @@ var require_traiter = __commonJS({
       });
       return ok.length === 1 ? ok[0] : null;
     };
+    var numeroApimo = require_apimo_bien().numero;
     var vide = () => ({ statut: "ignore", motifs: [], actions: [], alertes: [] });
     var actifs = (conf) => Object.fromEntries(ETAPES.map((k) => [k, !(conf.etapes && conf.etapes[k] === false)]));
     var dateDuMail = (mail) => mail.date || mail.date_envoi || null;
@@ -95878,14 +96135,14 @@ var require_traiter = __commonJS({
         const ouvert = connus.find((x) => x.bien_id && x.reference && refs.includes(String(x.reference).toLowerCase()));
         const dossierPhotos = conf.rapprochement && conf.rapprochement.photos_dossier, images = r.images || [];
         const comparerPhotos = images.length && dossierPhotos && crm.photosBien ? (biens) => require_photo().distances(images, biens, { photosDe: (b) => crm.photosBien(b.id, dossierPhotos) }) : null;
-        rb = await rapprocher(r, crm, { ...conf.rapprochement || {}, texte: d.interne && d.interne.texte_mail, bienConnu: ouvert && ouvert.bien_id, comparerPhotos });
+        rb = await rapprocher(r, crm, { ...conf.rapprochement || {}, texte: d.interne && d.interne.texte_mail, bienConnu: ouvert && ouvert.bien_id, comparerPhotos, agenceBoite: (agenceDeBoite(r, conf) || {}).id });
         for (const a of rb.alertes || []) d.alertes.push(a);
       }
       d.bien = rb.bien;
       d.rapprochement = { methode: rb.methode, confiance: rb.confiance, motif: rb.motif, etapes: rb.etapes };
       if (actifs(conf).bien && !rb.bien && ["lead", "relance"].includes(r.nature)) d.motifs.push("bien non trouv\xE9 : " + rb.motif);
       if (rb.bien && rb.confiance === "basse") d.motifs.push("bien \xE0 confirmer : trouv\xE9 sur deux crit\xE8res seulement");
-      const dos = choisirDossier(connus, { bienId: rb.bien && rb.bien.id, references: cles.references, relais: cles.relais });
+      const dos = choisirDossier(connus, { bienId: rb.bien && rb.bien.id, autreId: rb.bien && rb.bien.apimo ? numeroApimo(rb.bien.apimo) : null, references: cles.references, relais: cles.relais });
       d.dossier = dos ? { id: dos.id, existant: true, bien_id: rb.bien && rb.bien.id || dos.bien_id, contact_id: dos.contact_id, recherche_id: dos.recherche_id } : { id: null, existant: false, bien_id: rb.bien ? rb.bien.id : null, contact_id: null, recherche_id: null };
       d.dossier.cle = { relais: cles.relais, email: cles.email, telephone: cles.telephone, reference: r.bien && (r.bien.reference || r.bien.id_crm) || null };
       if (dos) {
@@ -95902,8 +96159,11 @@ var require_traiter = __commonJS({
     var etapeContact = async (d, crm, conf = {}) => {
       if (d.fin) return d;
       const t0 = Date.now();
-      const actif = actifs(conf), r = d.extraction, dos = d.interne && d.interne.dos || null, tous = d.fil.messages_dossier || [];
       const rbBien = d.bien;
+      const cote = crm.pourBien ? crm.pourBien(rbBien, d.interne && d.interne.dos || null) : { crm, dos: d.interne && d.interne.dos || null };
+      crm = cote.crm;
+      const actif = actifs(conf), r = d.extraction, dos = cote.dos, tous = d.fil.messages_dossier || [];
+      if (dos && d.interne && dos !== d.interne.dos) d.dossier = { ...d.dossier, contact_id: dos.contact_id, recherche_id: dos.recherche_id };
       const ag = trouverAgence(r, rbBien, conf);
       d.agence = ag.agence ? { id: ag.agence.id, nom: ag.agence.nom, par: ag.par } : null;
       const negoId = !rbBien ? null : rbBien.negociateur_id ? rbBien.negociateur_id : dos && dos.negociateur ? dos.negociateur : ag.agence && ag.agence.negociateur_defaut ? ag.agence.negociateur_defaut : null;
@@ -95916,6 +96176,7 @@ var require_traiter = __commonJS({
         }
       }
       d.negociateur = negoFinal;
+      if (rbBien && !rbBien.negociateur_id && rbBien.negociateur_inconnu) d.alertes.push(`n\xE9gociateur du bien dans Apimo (${rbBien.negociateur_inconnu}) absent de l'\xE9quipe de l'application`);
       if (!negoFinal) d.motifs.push("aucun n\xE9gociateur (bien non trouv\xE9 et pas de n\xE9gociateur par d\xE9faut pour l'agence)");
       const c = { ...r.contact };
       if (!c.email && c.email_relais && conf.utiliser_relais !== false) {
@@ -95944,9 +96205,19 @@ var require_traiter = __commonJS({
         if (rc.action === "creer" && !c.email && c.telephone)
           d.alertes.push("e-mail indisponible : fiche CRM identifi\xE9e par t\xE9l\xE9phone, adresse provisoire non distribuable");
       }
-      d.contact = { id: rc.contact ? rc.contact.id : null, action: rc.action, par: rc.par, trace: rc.trace };
+      const ailleurs = cote.autre && rc.action === "creer" ? cote.autre() : null;
+      if (ailleurs) {
+        const k = ailleurs.contact;
+        c.prenom = c.prenom || k.prenom || void 0;
+        c.nom = c.nom || k.nom || void 0;
+        c.telephone = c.telephone || k.mobile || k.telephone || void 0;
+        rc.trace = rc.trace.concat(`personne d\xE9j\xE0 connue dans ${ailleurs.logiciel} (fiche ${k.id})`);
+      }
+      if (cote.notes) rc.trace = rc.trace.concat(cote.notes);
+      d.contact = { id: rc.contact ? rc.contact.id : null, action: rc.action, par: rc.par, trace: rc.trace, ...cote.logiciel ? { logiciel: cote.logiciel } : {} };
       d.interne = { ...d.interne || {}, contact_crm: rc.contact || null, rgpd_disponible: typeof crm.confirmerRgpd === "function" };
-      if (rbBien && rbBien.proprietaire_id && rc.contact && String(rbBien.proprietaire_id) === String(rc.contact.id)) d.motifs.push("\xE0 v\xE9rifier : le mail vient du propri\xE9taire du bien (vendeur), pas d'un acqu\xE9reur");
+      const proprietaire = rbBien && rbBien.proprietaire_id && (cote.estProprietaire ? await cote.estProprietaire(c, rc.contact) : !!rc.contact && String(rbBien.proprietaire_id) === String(rc.contact.id));
+      if (proprietaire) d.motifs.push("\xE0 v\xE9rifier : le mail vient du propri\xE9taire du bien (vendeur), pas d'un acqu\xE9reur");
       const siteCfg = r.portail === "site_agence" ? (conf.sites || []).find((s) => {
         const memeOrigine = r.site_origine && String(s.origine || "") === String(r.site_origine);
         const domaineConfig = String(s.domaine || "").toLowerCase().replace(/^www\./, "");
@@ -96004,6 +96275,7 @@ var require_traiter = __commonJS({
         }
       }
       if (ok && actif.action && conf.action_lead && r.message) d.actions.push({ op: "ajouterAction", donnees: { action_id: conf.action_lead, negociateur: negoFinal, texte: [r.portail_nom, r.message].filter(Boolean).join(" \u2014 ").slice(0, 4e3), date: d.date_mail || null } });
+      if (cote.adapter) d.actions = cote.adapter(d.actions, { negociateur: negoFinal, portail: r.portail, origine: (d.origine || {}).code });
       d.duree_ms = (d.duree_ms || 0) + Date.now() - t0;
       return d;
     };
@@ -96846,6 +97118,27 @@ var require_immofacile = __commonJS({
             throw new Error("r\xE9affectation du contact CRM non confirm\xE9e par relecture : " + non_pris.join(", "));
           return { id, ...non_pris.length ? { non_pris } : {} };
         },
+        /* Tous les biens d'une agence, tous statuts (rapprochement avec Apimo : crm/deux.js). */
+        biensAgence: async (agence) => {
+          const out = /* @__PURE__ */ new Map();
+          let cursor = null;
+          for (let page = 0; page < 50; page++) {
+            const j = await appel("POST", `/products/search?fetch=${FETCH}`, { agency_id: Number(agence), ...cursor ? { cursor } : { count: 100 }, sort_type: "id", sort_order: "asc" });
+            const l = Array.isArray(j && j.data) ? j.data : [];
+            for (const p of l) if (p && p.id && !out.has(p.id)) out.set(p.id, await versBien(p));
+            const suite = j && (j.next_cursor || j.meta && j.meta.next_cursor);
+            if (!suite || !l.length || suite === cursor) break;
+            cursor = suite;
+          }
+          return [...out.values()].filter((b) => String(b.agence_id) === String(agence));
+        },
+        /* Date de mandat d'un bien (critère 163), « AAAA-MM-JJ », ou null. */
+        dateMandat: async (id) => {
+          const p = data(await appel("GET", `/products/${Number(id)}?fetch=criteres_text,criteres_number,criteres_fulltext`)) || {};
+          const c = [p.criteres_text, p.criteres_number, p.criteres_fulltext].flatMap((g) => Array.isArray(g) ? g : []).find((x) => Number(x.critere_id ?? x.id) === 163);
+          const v = String(c && (c.critere_value ?? c.value) || ""), fr = v.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+          return fr ? `${fr[3]}-${fr[2]}-${fr[1]}` : (v.match(/^\d{4}-\d{2}-\d{2}/) || [])[0] || null;
+        },
         /* Couleur du contact (température du projet). L'identifiant est celui de la palette du site. */
         couleurContact: async (id, couleur) => {
           await appel("PATCH", `/customers/${Number(id)}`, { color_id: Number(couleur) });
@@ -97153,9 +97446,867 @@ var require_ombre = __commonJS({
         notees.push({ op: k, args: args.map((a) => a && a.preuves ? { ...a, preuves: a.preuves.map((p) => p.nom) } : a) });
         return { id: k === "creerContact" ? "ombre-" + notees.length : args[0], ombre: true };
       };
+      if (crm.pourBien) o.pourBien = (...a) => {
+        const v = crm.pourBien(...a), vue = { ...v.crm };
+        for (const k of ECRITURES) vue[k] = o[k];
+        return { ...v, crm: vue };
+      };
+      if (crm.surImmofacile) o.surImmofacile = async (fn) => ombre(await crm.surImmofacile(fn));
       return o;
     };
     module2.exports = { ombre, ECRITURES };
+  }
+});
+
+// src/lib/leads/crm/apimo.js
+var require_apimo = __commonJS({
+  "src/lib/leads/crm/apimo.js"(exports2, module2) {
+    "use strict";
+    var X = require_apimo_bien();
+    var { typeBien } = require_valeurs();
+    var { cle } = require_texte();
+    var { resoudreContact, completer, recent, PRENOM_MANQUANT, NOM_MANQUANT, emailTelephone, emailIndisponible } = require_contact();
+    var VERSION2 = 1;
+    var HEURE = 36e5;
+    var JOUR = 24 * HEURE;
+    var REPRISE = 120;
+    var sha = (t) => require("crypto").createHash("sha256").update(t).digest("base64url").slice(0, 27);
+    var neuf = (t) => String(t || "").replace(/\D/g, "").slice(-9);
+    var courriel = (e) => String(e || "").trim().toLowerCase();
+    var cleEmail = (e) => /^\S+@\S+$/.test(courriel(e)) ? sha("e:" + courriel(e)) : null;
+    var cleTel = (t) => {
+      const x = neuf(t);
+      return x.length === 9 && !/^(\d)\1+$/.test(x) ? sha("t:" + x) : null;
+    };
+    var clesContact = (c) => [...new Set([cleEmail(c.email), cleEmail(c.spouse_email), cleTel(c.phone), cleTel(c.mobile), cleTel(c.spouse_mobile)].filter(Boolean))];
+    var mots = (s) => cle(s).split(/[^a-z0-9]+/).filter(Boolean).sort().join(" ");
+    var TYPES_DEMANDE = { appartement: [1], maison: [2], terrain: [3], local: [4, 7, 9], immeuble: [6], parking: [5], garage: [5], bureau: [7] };
+    var magasinMemoire = () => {
+      let etat = {};
+      const B = /* @__PURE__ */ new Map(), C = /* @__PURE__ */ new Map(), files = /* @__PURE__ */ new Map();
+      return {
+        lireEtat: async () => ({ ...etat }),
+        ecrireEtat: async (p) => {
+          etat = { ...etat, ...p };
+        },
+        /* compte un appel ; faux si le plafond du jour est atteint */
+        compter: async (jour, plafond) => {
+          if (etat.jour !== jour) etat = { ...etat, jour, appels: 0 };
+          if (etat.appels >= plafond) return false;
+          etat.appels++;
+          return true;
+        },
+        biens: async () => [...B.values()],
+        poserBiens: async (l, { complet } = {}) => {
+          if (complet) B.clear();
+          for (const b of l) B.set(b.id, b);
+        },
+        contacts: async (k) => [...C.values()].filter((c) => c.cles.includes(k)).map(({ numero, agence, cree_le }) => ({ numero, agence, cree_le })),
+        contactParNumero: async (n) => {
+          const c = C.get(Number(n));
+          return c ? { numero: c.numero, agence: c.agence, cree_le: c.cree_le } : null;
+        },
+        poserContacts: async (l) => {
+          for (const c of l) C.set(c.numero, c);
+        },
+        sous: async (k, fn) => {
+          const avant = files.get(k) || Promise.resolve();
+          const p = avant.catch(() => {
+          }).then(fn);
+          files.set(k, p);
+          try {
+            return await p;
+          } finally {
+            if (files.get(k) === p) files.delete(k);
+          }
+        }
+      };
+    };
+    var personneDe = (u, personnes = [], alias = {}) => {
+      if (!u) return null;
+      const force = alias[String(u.id)];
+      if (force) return personnes.find((p) => String(p.id) === String(force)) || null;
+      const nego = (l) => l.length > 1 && l.some((p) => p.role === "negociateur") ? l.filter((p) => p.role === "negociateur") : l;
+      const actifs = personnes.filter((p) => p.actif !== false), mail = courriel(u.email), nom = mots(u.nom);
+      const parMail = (l) => mail ? nego(l.filter((p) => courriel(p.email) === mail)) : [], parNom = (l) => nom ? nego(l.filter((p) => mots(p.nom) === nom)) : [];
+      const seul = (l) => new Set(l.map((p) => String(p.id))).size === 1 ? l[0] : null;
+      return parMail(actifs)[0] || seul(parNom(actifs)) || parMail(personnes)[0] || seul(parNom(personnes)) || null;
+    };
+    var creer = (cfg = {}) => {
+      const A = cfg.apimo || {}, M = cfg.magasin || magasinMemoire(), f = cfg.fetch || fetch, maintenant = cfg.maintenant || Date.now;
+      const attendre = cfg.attendre || ((ms) => new Promise((ok) => setTimeout(ok, ms)));
+      const agences = A.agences || {}, numeros = Object.keys(agences).map(Number), principale = Number(A.agence_contacts || numeros[0]);
+      const part = +A.part_jour || 450, personnes = A.personnes || [], alias = A.negociateurs || {}, canaux = A.consentement_canaux || [1];
+      const paris = (d) => X.heureParis(d);
+      let entete = null, connexions = (A.connexions || []).map(String);
+      const jeton = async () => {
+        if (entete) return entete;
+        const s = await cfg.secret("apimo");
+        if (!/^\s*\d+:\S+\s*$/.test(String(s || ""))) throw Object.assign(new Error("identifiants Apimo absents (coffre : apimo, \xAB fournisseur:jeton \xBB)"), { permanent: true });
+        connexions = [...connexions, String(s).trim().split(":")[0]];
+        return entete = "Basic " + Buffer.from(String(s).trim()).toString("base64");
+      };
+      const appel = async (methode, chemin2, { params = {}, corps, fond = false, delai } = {}) => {
+        const lecture = methode === "GET", nom = `Apimo ${methode} ${chemin2.replace(/\d+(_\d+)*/g, "{id}")}`;
+        if (!lecture && cfg.lectureSeule) throw Object.assign(new Error(`\xE9criture bloqu\xE9e (mode ombre) : ${nom}`), { permanent: true, ombre: true });
+        const auth = await jeton(), q = new URLSearchParams();
+        for (const [k, v] of Object.entries(params)) for (const x of [].concat(v)) q.append(k, String(x));
+        const inconnu = (cause) => Object.assign(new Error(`${nom} : r\xE9sultat d'\xE9criture inconnu, v\xE9rifier avant reprise`), { cause, ambiguous: true, permanent: true });
+        for (let essai = 1; ; essai++) {
+          if (!await M.compter(paris(maintenant()).slice(0, 10), fond ? Math.floor(part * 0.7) : part)) throw Object.assign(new Error(`${nom} : nombre d'appels du jour atteint`), { quota: true, temporaire: true });
+          const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), delai || cfg.delai_ms || 15e3);
+          let r, tx;
+          try {
+            r = await f(`https://api.apimo.pro${chemin2}${q.size ? "?" + q : ""}`, { method: methode, signal: ctrl.signal, headers: { Authorization: auth, Accept: "application/json", ...corps ? { "Content-Type": "application/json" } : {} }, ...corps ? { body: JSON.stringify(corps) } : {} });
+            tx = await r.text();
+          } catch (e) {
+            if (!lecture) throw inconnu(e);
+            if (essai < 2) {
+              await attendre(1e3);
+              continue;
+            }
+            throw Object.assign(new Error(`${nom} : pas de r\xE9ponse`), { cause: e, temporaire: true });
+          } finally {
+            clearTimeout(to);
+          }
+          if (r.status >= 500) {
+            if (!lecture) throw inconnu();
+            if (essai < 2) {
+              await attendre(1e3);
+              continue;
+            }
+          }
+          let j, lisible = true;
+          try {
+            j = JSON.parse(tx);
+          } catch (e) {
+            lisible = false;
+          }
+          const refus = j && !Array.isArray(j) && j.detail && (j.status || j.title);
+          if (r.ok && lisible && !refus) return j;
+          if (r.ok && !lisible && !lecture) throw inconnu();
+          const http = r.ok ? Number(refus && j.status) || 0 : r.status;
+          const champs = [...new Set(String(refus ? JSON.stringify(j) : "").match(/\b(contact|user|lastname|firstname|company|email|phone|mobile|country|locations?|types?|category|price|area|rooms|date|properties|consents|language|referral|scope)\b/g) || [])];
+          throw Object.assign(
+            new Error(`${nom} \u2192 ${!lisible ? "r\xE9ponse illisible" : r.ok ? "refus\xE9" : "HTTP " + r.status}${champs.length ? " (" + champs.join(", ") + ")" : ""}`),
+            { http, permanent: !lecture || http >= 400 && http < 500 && http !== 429, ...http === 429 ? { temporaire: true, permanent: false } : {} }
+          );
+        }
+      };
+      const PAR_DATE = ["properties", "contacts", "requests"];
+      const liste = async (chemin2, champ, params, limite, o) => {
+        const vus = /* @__PURE__ */ new Map();
+        let horodatage = 0, annonce = null, depuis = Number(params.timestamp) || 0;
+        for (let debut = 0; ; ) {
+          const j = await appel("GET", chemin2, { ...o, params: { ...params, ...depuis ? { timestamp: depuis } : {}, limit: limite, offset: debut } }), l = j && j[champ], total = Number(j && j.total_items);
+          if (!Array.isArray(l) || !Number.isInteger(total)) throw Object.assign(new Error(`Apimo ${champ} : liste illisible`), { temporaire: true });
+          annonce ??= total;
+          for (const x of l) if (x && x.id != null) vus.set(Number(x.id), x);
+          const date = Number(j.timestamp) || 0, fin = debut + l.length;
+          horodatage = Math.max(horodatage, date);
+          if (fin >= total && vus.size >= annonce) return { elements: [...vus.values()], horodatage };
+          if (fin >= total || !l.length) throw Object.assign(new Error(`Apimo ${champ} : liste incompl\xE8te (${vus.size} sur ${annonce})`), { temporaire: true });
+          if (PAR_DATE.includes(champ) && date > depuis) {
+            depuis = date;
+            debut = 0;
+          } else debut = Math.max(debut + 1, fin - Math.min(20, Math.floor(limite / 10)));
+        }
+      };
+      const avecSecours = async (nom, rafraichir, encoreBonne) => {
+        const k = nom + "_echec_le", e = await M.lireEtat();
+        try {
+          if (e[k] && maintenant() - e[k] < 2 * 6e4) throw Object.assign(new Error("Apimo ne r\xE9pond pas (dernier essai il y a moins de 2 minutes)"), { temporaire: true, recent: true });
+          await rafraichir();
+          if (e[k]) await M.ecrireEtat({ [k]: null });
+        } catch (x) {
+          if (!x.recent && !x.quota) await M.ecrireEtat({ [k]: maintenant() });
+          if (!encoreBonne(await M.lireEtat())) throw x;
+        }
+      };
+      const perimetre = JSON.stringify([VERSION2, agences]);
+      const biensAJour = (e, age) => e.perimetre === perimetre && e.biens_le && maintenant() - e.biens_le < age;
+      const rafraichirBiens = async (age) => {
+        if (biensAJour(await M.lireEtat(), age)) return;
+        await M.sous("apimo:biens", async () => {
+          const e = await M.lireEtat(), t = maintenant();
+          if (biensAJour(e, age)) return;
+          const complet = e.perimetre !== perimetre || !e.biens_ts || !(t - e.biens_complet_le < JOUR);
+          const r = await liste(`/agencies/${numeros.join("_")}/properties`, "properties", { "step[]": [1, 2, 3, 4], with: "partners", ...complet ? {} : { timestamp: e.biens_ts - REPRISE } }, 1e3, { fond: !!e.biens_le, delai: 6e4 });
+          if (complet && !r.elements.length) throw Object.assign(new Error("Apimo ne rend aucun bien : la copie est gard\xE9e"), { temporaire: true });
+          await M.poserBiens(r.elements.filter((p) => numeros.includes(Number(p.agency))).map((p) => X.convertir(p, { agences, connexions })), { complet });
+          await M.ecrireEtat({ perimetre, biens_ts: r.horodatage || e.biens_ts, biens_le: t, ...complet ? { biens_complet_le: t } : {} });
+        });
+      };
+      const lesBiens = async (age = 15 * 6e4) => {
+        if (!biensAJour(await M.lireEtat(), age)) await avecSecours("biens", () => rafraichirBiens(age), (e) => biensAJour(e, JOUR));
+        return (await M.biens()).filter((b) => !b.supprime).map(affecter);
+      };
+      const affecter = (b) => {
+        const p = personneDe(b.utilisateur, personnes, alias);
+        return { ...b, negociateur_id: p ? p.id : null, ...p || !b.utilisateur ? {} : { negociateur_inconnu: b.utilisateur.nom || String(b.utilisateur.id) } };
+      };
+      const unBien = async (id, age) => X.estApimo(id) ? (await lesBiens(age)).find((b) => b.id === Number(id)) || null : null;
+      const absent = () => Object.assign(new Error("bien introuvable dans Apimo"), { http: 404 });
+      const utilisateurs = async () => {
+        const e = await M.lireEtat();
+        if (e.utilisateurs && maintenant() - e.utilisateurs_le < JOUR) return e.utilisateurs;
+        try {
+          const out = [];
+          for (const a of numeros) for (const u of (await liste(`/agencies/${a}/users`, "users", {}, 1e3)).elements) out.push({ id: Number(u.id), agence: a, nom: [u.firstname, u.lastname].filter(Boolean).join(" "), email: u.email || null, actif: u.active !== false && u.active !== 0 });
+          await M.ecrireEtat({ utilisateurs: out, utilisateurs_le: maintenant() });
+          return out;
+        } catch (x) {
+          if (e.utilisateurs) return e.utilisateurs;
+          throw x;
+        }
+      };
+      const utilisateurDe = async (personne, agence, secours) => {
+        const l = (await utilisateurs()).filter((u2) => u2.actif), pour = (u2) => {
+          const p = personneDe(u2, personnes, alias);
+          return !!p && String(p.id) === String(personne);
+        };
+        const m = personne == null ? [] : l.filter(pour), u = m.find((x) => x.agence === agence) || m[0] || l.find((x) => x.id === Number(secours)) || l.find((x) => x.id === Number(A.utilisateur_defaut));
+        if (!u) throw Object.assign(new Error("aucun utilisateur actif d'Apimo pour ce n\xE9gociateur : \xE0 relier dans les r\xE9glages"), { permanent: true });
+        return u.id;
+      };
+      const rafraichirContacts = async (age, seules = numeros) => {
+        const vieilles = (e) => seules.filter((a) => {
+          const c = (e.contacts || {})[a];
+          return !c || !(maintenant() - c.le < age);
+        });
+        if (!vieilles(await M.lireEtat()).length) return;
+        await M.sous("apimo:contacts", async () => {
+          for (const a of vieilles(await M.lireEtat())) {
+            const c = ((await M.lireEtat()).contacts || {})[a], t = maintenant();
+            const r = await liste(`/agencies/${a}/contacts`, "contacts", c && c.ts ? { timestamp: c.ts - REPRISE } : {}, 1e4, { fond: age > 0 && !!c, delai: c ? 3e4 : 9e4 });
+            await M.poserContacts(r.elements.map((x) => ({ numero: Number(x.id), agence: a, cree_le: X.instant(x.created_at), cles: clesContact(x) })));
+            await M.ecrireEtat({ contacts: { ...(await M.lireEtat()).contacts, [a]: { ts: r.horodatage || c && c.ts || 0, le: t } } });
+          }
+        });
+      };
+      const versContact = async (c) => {
+        const tel = [c.mobile, c.phone, c.spouse_mobile].filter(Boolean), etat = (c.subscriptions || []).filter((s2) => s2 && canaux.includes(Number(s2.type)));
+        const refus = etat.some((s2) => Number(s2.optout) === 1), oui = !refus && canaux.every((k) => etat.some((s2) => Number(s2.type) === k && Number(s2.optout) === 0)), s = etat[0];
+        const u = (await utilisateurs().catch(() => [])).find((x) => x.id === Number(c.user)), p = personneDe(u, personnes, alias);
+        const repere = !c.email && tel.some((t) => neuf(t).length === 9) ? emailTelephone(tel.find((t) => neuf(t).length === 9), "apimo") : null;
+        return {
+          id: X.numero(c.id),
+          apimo: Number(c.id),
+          agence_apimo: Number(c.agency),
+          utilisateur: Number(c.user) || null,
+          email: c.email || repere,
+          emails: [c.email, c.spouse_email].filter(Boolean),
+          telephone: c.phone || null,
+          mobile: c.mobile || null,
+          telephones: tel.map((t) => String(t).replace(/[^\d+]/g, "")),
+          prenom: c.firstname || null,
+          nom: c.lastname || c.name || null,
+          cree_le: X.instant(c.created_at),
+          agence: agences[String(c.agency)] ?? null,
+          negociateur: p ? p.id : null,
+          consentement: oui,
+          rgpd: null,
+          rgpd_consent: null,
+          conformite: refus ? 2 : null,
+          origine: null,
+          groupes: [],
+          projets: [],
+          consentement_detail: oui ? { raison: s && s.source || null, date: X.instant(s && s.updated_at), hors_horaires: null, preuves: 0 } : null
+        };
+      };
+      const brutContact = async (id) => {
+        if (!X.estApimo(id)) return null;
+        const n = X.brut(id), su = await M.contactParNumero(n);
+        for (const a of su ? [su.agence] : numeros) {
+          const c = await appel("GET", `/agencies/${a}/contacts/${n}`);
+          if (c && Number(c.id) === n) return { ...c, agency: c.agency || a };
+        }
+        return null;
+      };
+      const lireContact = async (id) => {
+        const c = await brutContact(id);
+        return c ? versContact(c) : null;
+      };
+      const contactsPrets = (age) => avecSecours("contacts", () => rafraichirContacts(age), (e) => numeros.every((a) => e.contacts && e.contacts[a] && maintenant() - e.contacts[a].le < JOUR));
+      const parCle = async (k) => {
+        if (!k) return [];
+        await contactsPrets(6 * HEURE);
+        const l = (await M.contacts(k)).sort((a, b) => String(b.cree_le || "").localeCompare(String(a.cree_le || "")) || b.numero - a.numero);
+        while (l.length) {
+          const c = await brutContact(X.numero(l[0].numero));
+          const reste = l.splice(0, 1)[0];
+          if (c && clesContact(c).includes(k)) return [await versContact(c), ...l.map((x) => ({ id: X.numero(x.numero), cree_le: x.cree_le }))];
+          await M.poserContacts([{ ...reste, cles: c ? clesContact(c) : [] }]);
+        }
+        return [];
+      };
+      const contactsParEmail = (e) => parCle(cleEmail(e)), contactsParTelephone = (t) => parCle(cleTel(t));
+      const PRIS = { email: (a, b) => courriel(a) === courriel(b), phone: (a, b) => neuf(a) === neuf(b), mobile: (a, b) => neuf(a) === neuf(b), user: (a, b) => Number(a) === Number(b), firstname: (a, b) => cle(a) === cle(b), lastname: (a, b) => cle(a) === cle(b) };
+      const nonPris = async (id, corps) => {
+        try {
+          const c = await brutContact(id);
+          return c ? Object.keys(corps).filter((k) => PRIS[k] && !PRIS[k](c[k], corps[k])) : ["relecture impossible : contact absent"];
+        } catch (e) {
+          return ["relecture impossible : " + e.message];
+        }
+      };
+      const incertaine = async (ecrire, verifier) => {
+        try {
+          return await ecrire();
+        } catch (e) {
+          if (!e.ambiguous) throw e;
+          const v = await verifier().catch(() => null);
+          if (v) return v;
+          throw e;
+        }
+      };
+      const contactOuErreur = async (id) => {
+        const c = await brutContact(id);
+        if (!c) throw Object.assign(new Error("contact introuvable dans Apimo"), { http: 404, permanent: true });
+        return c;
+      };
+      const chemin = (c, suite) => `/agencies/${Number(c.agency)}${suite}`;
+      const recopier = async (id, c) => M.poserContacts([{ numero: Number(id), agence: Number(c.agency), cree_le: c.cree_le || X.instant(c.created_at), cles: clesContact(c) }]);
+      const majContact = async (id, p) => {
+        const c = await contactOuErreur(id), corps = {}, manque = [];
+        for (const [k, v] of [["email", p.email], ["firstname", p.prenom], ["lastname", p.nom], ["mobile", p.mobile], ["phone", p.telephone]]) if (v && !PRIS[k](c[k], v)) corps[k] = v;
+        if (p.negociateur) {
+          const u = await utilisateurDe(p.negociateur, Number(c.agency), p.utilisateur).catch((e) => {
+            if (!e.permanent) throw e;
+            return null;
+          });
+          if (!u) manque.push("n\xE9gociateur sans compte Apimo");
+          else if (u !== Number(c.user)) corps.user = u;
+        }
+        if (Object.keys(corps).length) {
+          await appel("PUT", chemin(c, `/contacts/${Number(c.id)}`), { corps });
+          await recopier(c.id, { ...c, ...corps });
+          manque.push(...await nonPris(id, corps));
+        }
+        if ("email" in corps && manque.some((k) => k === "email" || k.startsWith("relecture"))) throw new Error("e-mail r\xE9el non confirm\xE9 apr\xE8s remplacement de l'adresse provisoire");
+        if (p.negociateur && manque.some((k) => k === "user" || k.startsWith("relecture"))) throw new Error("r\xE9affectation du contact CRM non confirm\xE9e par relecture : " + manque.join(", "));
+        return { id, ...manque.length ? { non_pris: manque } : {} };
+      };
+      const creerContact = async (d) => {
+        const k = cleEmail(d.email) || cleTel(d.telephone);
+        if (!k) throw Object.assign(new Error("contact impossible : ni e-mail ni t\xE9l\xE9phone"), { permanent: true });
+        return M.sous("apimo:contact:" + k, async () => {
+          await rafraichirContacts(0, [principale]);
+          const rc = await resoudreContact({ email: d.email, telephone: d.telephone }, moi);
+          if (rc.action === "impossible") throw Object.assign(new Error("recherche du contact Apimo indisponible : rien n'est cr\xE9\xE9"), { temporaire: true });
+          if (rc.contact) {
+            const p = completer(rc.contact, d);
+            if (d.negociateur && String(rc.contact.negociateur || "") !== String(d.negociateur)) Object.assign(p, { negociateur: d.negociateur, utilisateur: d.utilisateur });
+            const r2 = await majContact(rc.contact.id, p);
+            return { ...r2, id: rc.contact.id, deja: true };
+          }
+          const user = await utilisateurDe(d.negociateur, principale, d.utilisateur), mobile = /^\+33[67]\d{8}$/.test(d.telephone || "");
+          const corps = { user, category: 1, firstname: d.prenom || PRENOM_MANQUANT, lastname: d.nom || NOM_MANQUANT, ...d.email ? { email: d.email } : {}, ...d.telephone ? { [mobile ? "mobile" : "phone"]: d.telephone } : {}, language: [A.langue || "fr"] };
+          const debut = X.instant(paris(maintenant() - 5 * 6e4));
+          const r = await incertaine(() => appel("POST", `/agencies/${principale}/contacts`, { corps }), async () => {
+            await rafraichirContacts(0, [principale]);
+            const n2 = recent((await M.contacts(k)).filter((x) => String(x.cree_le || "") >= debut).map((x) => ({ ...x, id: x.numero })));
+            return n2 ? { id: n2.numero } : null;
+          });
+          const n = Number(r && r.id);
+          if (!n) throw new Error("Apimo : cr\xE9ation sans identifiant de contact confirm\xE9");
+          await recopier(n, { ...corps, agency: principale, cree_le: new Date(maintenant()).toISOString() });
+          const id = X.numero(n), non_pris = await nonPris(id, corps), douteux = (c) => non_pris.some((x) => x === c || x.startsWith("relecture"));
+          return { id, ...non_pris.length ? { non_pris } : {}, ...!d.email && (douteux("phone") || douteux("mobile")) ? { identite_confirmee: false } : {}, ...douteux("user") ? { affectation_confirmee: false } : {} };
+        });
+      };
+      const actions = async (c) => (await liste(chemin(c, `/contacts/${Number(c.id)}/actions`), "actions", {}, 500)).elements;
+      const biensDes = (l) => {
+        const vus = /* @__PURE__ */ new Map();
+        for (const a of l) for (const p of a.properties || []) {
+          const id = Number(p && p.id != null ? p.id : p);
+          if (id && !vus.has(id)) vus.set(id, X.instant(a.created_at));
+        }
+        return [...vus].map(([id, cree_le]) => ({ bien: String(X.numero(id)), cree_le }));
+      };
+      const poserAction = async (c, a) => {
+        const t = paris(a.date && new Date(a.date).getTime() < maintenant() ? a.date : maintenant()), user = await utilisateurDe(a.negociateur, Number(c.agency), c.user);
+        return appel("POST", chemin(c, "/actions"), { corps: { type: a.type, method: a.methode || 2, user, contact: Number(c.id), date: t.slice(0, 10), time_start: t.slice(11, 16), subject: String(a.objet || "").slice(0, 255), ...a.texte ? { content: String(a.texte).slice(0, 4e3) } : {}, ...a.biens ? { properties: a.biens } : {}, calendar_is: false } });
+      };
+      const corpsDemande = (r) => {
+        const o = {}, types = TYPES_DEMANDE[r.type], ville = String(r.localisation || "").replace(/\b\d{5}\b/g, "").replace(/[(),]/g, " ").trim();
+        if (r.transaction) o.category = r.transaction === "location" ? 2 : 1;
+        if (types) o.types = types;
+        o.country = /^[A-Z]{2}$/.test(r.pays || "") ? r.pays : "FR";
+        if (r.ville_id) o.locations = [Number(r.ville_id)];
+        else if (ville) o.locations = [{ city: ville }];
+        if (+r.budget_max > 0) o.price = { max: +r.budget_max, currency: "EUR" };
+        if (+r.surface_min > 0) o.area = { min: +r.surface_min };
+        if (+r.pieces_min > 0) {
+          o.rooms = +r.pieces_min;
+          o.rooms_operator = 2;
+        }
+        return o;
+      };
+      const douter = (k, v) => M.sous("apimo:doute", async () => {
+        const n = Object.fromEntries(Object.entries((await M.lireEtat()).en_doute || {}).filter(([x, le]) => x !== k && maintenant() - le < 60 * JOUR));
+        if (v) n[k] = v;
+        await M.ecrireEtat({ en_doute: n });
+      });
+      const uneRecherche = (contactId, r, creer2) => M.sous(`apimo:recherche:${contactId}`, async () => {
+        const marque = String(r.libelle || r.comment || "").split("\n")[0], k = sha(`r:${contactId}:${marque}`), t = maintenant();
+        const retrouver = async (depuis) => {
+          const c = await contactOuErreur(contactId), l = (await liste(chemin(c, "/requests"), "requests", { timestamp: Math.floor(depuis / 1e3) - 5 * 60 }, 1e3)).elements;
+          const x = l.filter((d) => Number(d.contact) === Number(c.id) && String(d.comment || "").split(/\r?\n|<br\s*\/?>/i).some((x2) => cle(x2) === cle(marque))).sort((a, b) => a.id - b.id)[0];
+          return x ? { id: X.numero(x.id), deja: true } : null;
+        };
+        const doute = ((await M.lireEtat()).en_doute || {})[k];
+        if (doute) {
+          const v = await retrouver(doute);
+          await douter(k, null);
+          if (v) return v;
+        }
+        try {
+          return await creer2();
+        } catch (e) {
+          if (!e.ambiguous) throw e;
+          await douter(k, t);
+          const v = await retrouver(t).catch(() => null);
+          if (!v) throw e;
+          await douter(k, null);
+          return v;
+        }
+      });
+      const demande = async (c, id) => {
+        if (!X.estApimo(id)) return null;
+        const j = await appel("GET", chemin(c, `/requests/${X.brut(id)}`)), x = j && (j.requests || [])[0];
+        return x && Number(x.id) === X.brut(id) && Number(x.contact) === Number(c.id) ? x : null;
+      };
+      const majDemande = async (contactId, id, corps) => {
+        const c = await contactOuErreur(contactId), x = await demande(c, id);
+        if (!x) throw Object.assign(new Error("recherche introuvable dans Apimo pour ce contact"), { http: 404, permanent: true });
+        await appel("PUT", chemin(c, `/requests/${Number(x.id)}`), { corps: { country: x.country || "FR", ...corps } });
+        return { id };
+      };
+      const biensCorrespondants = async (q = {}, { max = 10, exclure = [] } = {}) => {
+        const z = q.lieu ? require_immofacile().zonesDe(q.lieu) : null, type = TYPES_DEMANDE[typeBien(q.type) || q.type] ? typeBien(q.type) || q.type : null, sans = new Set(exclure.map(String));
+        if (!(z && z.termes.length) && !type && !(+q.prix_max > 0) && !(+q.prix_min > 0) && !(+q.pieces_min > 0) && !(+q.surface_min > 0)) return [];
+        const lieu = (b) => z.prefixes ? z.prefixes.some((p) => String(b.code_postal || "").startsWith(p)) : z.termes.some((t) => cle(`${b.code_postal || ""} ${b.ville || ""} ${b.pays === "MU" ? "ile maurice" : ""}`).includes(cle(t)));
+        return (await lesBiens()).filter((b) => b.statut === "EnCours" && b.transaction === "vente" && b.diffuse && b.photos.length && !sans.has(String(b.id)) && (!z || lieu(b)) && (!type || b.type === type) && (!(+q.prix_max > 0) || b.prix && b.prix <= +q.prix_max) && (!(+q.prix_min > 0) || b.prix && b.prix >= +q.prix_min) && (!(+q.pieces_min > 0) || b.pieces >= +q.pieces_min) && (!(+q.surface_min > 0) || b.surface >= +q.surface_min)).sort((a, b) => String(b.maj_le || "").localeCompare(String(a.maj_le || ""))).slice(0, max).map((b) => ({ ...b, photos: b.photos.slice(0, 10) }));
+      };
+      const moi = {
+        nom: "apimo",
+        lectureSeule: !!cfg.lectureSeule,
+        tester: async () => {
+          const l = await utilisateurs();
+          return { ok: true, agences: numeros.map((a) => ({ id: a, nom: `Apimo ${a}`, utilisateurs: l.filter((u) => u.agence === a && u.actif).length })) };
+        },
+        tousLesBiens: lesBiens,
+        bienParId: (id) => unBien(id),
+        photosBien: async (id) => (await unBien(id) || { photos: [] }).photos,
+        /* ce que lit le bot : relu si la dernière lecture a plus de deux minutes (un appel relit tous les biens modifiés) */
+        bienEtPhotos: async (id) => {
+          const b = await unBien(id, 2 * 6e4);
+          if (!b) throw absent();
+          return b;
+        },
+        biensParReference: async (ref) => {
+          const k = String(ref).trim().toLowerCase();
+          return (await lesBiens()).filter((b) => b.references.some((x) => x.toLowerCase() === k)).slice(0, 5);
+        },
+        biensParCriteres: async (q, o) => require_memoire().creer({ biens: await lesBiens() }).biensParCriteres(q, o),
+        biensCorrespondants,
+        contactsParEmail,
+        contactsParTelephone,
+        contact: lireContact,
+        suivis: async (id) => {
+          const c = await brutContact(id);
+          return c ? biensDes(await actions(c)) : [];
+        },
+        capacites: ["contact", "suivi", "projet", "commentaire", "action", "consentement"],
+        creerContact,
+        majContact,
+        /* suivi d'un bien : une action « message » qui relie le contact et le bien, une seule fois */
+        lierBien: async (contactId, bienId) => {
+          if (!X.estApimo(bienId)) throw Object.assign(new Error("ce bien n'est pas dans Apimo : liaison impossible"), { permanent: true });
+          return M.sous(`apimo:lien:${contactId}:${bienId}`, async () => {
+            const c = await contactOuErreur(contactId), lie = async () => biensDes(await actions(c)).some((s) => s.bien === String(bienId)) ? { id: contactId, confirme: true } : null;
+            if (await lie()) return { id: contactId, deja: true, confirme: true };
+            const b = await unBien(bienId);
+            if (!b) throw absent();
+            await incertaine(() => poserAction(c, { type: +A.action_lien || 10, negociateur: b.negociateur_id, objet: `Demande re\xE7ue sur le bien ${b.reference}`, biens: [X.brut(bienId)] }), lie);
+            const ok = await lie();
+            if (!ok) throw new Error("liaison du contact au bien non confirm\xE9e par relecture Apimo");
+            return ok;
+          });
+        },
+        ajouterAction: async (contactId, a) => {
+          const c = await contactOuErreur(contactId), texte = String(a.texte || "");
+          const objet = texte.split("\n")[0].slice(0, 255), debut = X.instant(paris(maintenant() - 5 * 6e4));
+          const r = await incertaine(
+            () => poserAction(c, { type: +(A.actions || {})[a.action_id] || +A.action_defaut || 10, methode: /^whatsapp/i.test(texte) ? 5 : 2, negociateur: a.negociateur, date: a.date, objet, texte }),
+            async () => (await actions(c)).find((x) => x.subject === objet && String(X.instant(x.created_at) || "") >= debut) || null
+          );
+          return { id: r && r.id ? X.numero(r.id) : null };
+        },
+        /* une ligne dans l'historique du contact, écrite une seule fois */
+        noterUneFois: async (contactId, objet) => M.sous(`apimo:note:${contactId}`, async () => {
+          const c = await contactOuErreur(contactId);
+          if ((await actions(c)).some((a) => a.subject === objet)) return { id: contactId, deja: true };
+          await poserAction(c, { type: +A.action_defaut || 10, objet });
+          return { id: contactId };
+        }),
+        creerRecherche: async (contactId, r) => uneRecherche(contactId, r, async () => {
+          const c = await contactOuErreur(contactId), base = corpsDemande(r), commentaire = [r.libelle, r.comment].filter(Boolean).join("\n");
+          const corps = { contact: Number(c.id), user: await utilisateurDe(r.negociateur, Number(c.agency), c.user), active: true, auto: false, emailing: { subscription: 1 }, referral: +A.origine || 6, ...base, ...commentaire ? { comment: commentaire } : {} };
+          const S = A.sous_origines || {}, sr = S[r.provenance] || S[r.portail];
+          if (sr) corps.subreferral = Number(sr);
+          let out;
+          try {
+            out = await appel("POST", chemin(c, "/requests"), { corps });
+          } catch (e) {
+            if (!corps.locations || ![400, 422].includes(e.http)) throw e;
+            const { locations, ...reste } = corps;
+            out = await appel("POST", chemin(c, "/requests"), { corps: { ...reste, comment: [`Secteur demand\xE9 : ${r.localisation}`, commentaire].filter(Boolean).join("\n") } });
+          }
+          return { id: out && out.id ? X.numero(out.id) : null };
+        }),
+        majRecherche: async (contactId, id, r) => {
+          const corps = { ...r.comment != null ? { comment: String(r.comment) } : {}, ...r.criteres ? corpsDemande(r.criteres) : {} };
+          return Object.keys(corps).length ? majDemande(contactId, id, corps) : { id };
+        },
+        /* Apimo n'a pas de couleur de contact : la température va dans le classement de sa recherche (1 très actif, 3 normal, 5 très peu actif) */
+        couleurContact: async (contactId, couleur, { recherche, niveau } = {}) => {
+          const rang = (A.classement || { HOT: 1, WARM: 3, COLD: 5 })[niveau];
+          if (!rang) return { id: contactId, sans_effet: "temp\xE9rature inconnue" };
+          if (!X.estApimo(recherche)) throw Object.assign(new Error("aucune recherche Apimo pour ce contact : temp\xE9rature non \xE9crite"), { permanent: true });
+          await majDemande(contactId, recherche, { ranking: rang });
+          return { id: contactId };
+        },
+        /* Consentement par canal (téléphone par défaut). Un refus déjà noté dans Apimo n'est jamais remplacé. La preuve (le mail) reste dans l'application : Apimo n'accepte pas de pièce. */
+        ajouterConsentement: async (contactId, a) => {
+          const c = await contactOuErreur(contactId), avant = await versContact(c);
+          if (avant.conformite === 2) throw Object.assign(new Error("ce contact a refus\xE9 d'\xEAtre contact\xE9 (Apimo) : v\xE9rification manuelle requise"), { permanent: true });
+          const recu = paris(Math.min(new Date(a.date).getTime() || maintenant(), maintenant()));
+          await appel("PUT", chemin(c, `/contacts/${Number(c.id)}`), { corps: { consents: canaux.map((type) => ({ type, optout: 0, method: +A.consentement_methode || 1, source: String(a.motif || "").slice(0, 64), received_at: recu })) } });
+          const apres = await lireContact(contactId);
+          if (!apres || !apres.consentement) throw new Error("consentement \xE9crit mais non confirm\xE9 sur la fiche Apimo : \xE0 v\xE9rifier");
+          return { id: contactId, confirme: true };
+        }
+      };
+      return moi;
+    };
+    module2.exports = { creer, magasinMemoire, personneDe, clesContact, cleEmail, cleTel, VERSION: VERSION2 };
+  }
+});
+
+// src/lib/leads/crm/deux.js
+var require_deux = __commonJS({
+  "src/lib/leads/crm/deux.js"(exports2, module2) {
+    "use strict";
+    var X = require_apimo_bien();
+    var JOUR = 24 * 36e5;
+    var introuvable = (e) => e && (e.http === 404 || e.http === 403);
+    var reste = (e) => {
+      if (introuvable(e)) return null;
+      throw e;
+    };
+    var creer = ({ immo, apimo, reglages: R = {}, magasin: M, maintenant = Date.now }) => {
+      const notre = new Set(Object.values(R.agences || {}).map(String)), chez = (b) => !!b && notre.has(String(b.agence_id)), logiciel = (id) => X.estApimo(id) ? "apimo" : "immofacile";
+      const doubleRef = (ref) => {
+        const m = /^(.+)_\1$/.exec(String(ref || "").trim());
+        return m ? m[1].toLowerCase() : null;
+      };
+      const noter = (champ, plus) => M.sous("apimo:paires", async () => {
+        const e = await M.lireEtat();
+        await M.ecrireEtat({ [champ]: { ...e[champ] || {}, ...plus } });
+      });
+      const cibles = (ref, biens, dejaLie) => {
+        const k = doubleRef(ref);
+        return !k ? [] : biens.filter((a) => a.reference.toLowerCase() === k || String(a.apimo) === k).sort((a, b) => (b.apimo === dejaLie) - (a.apimo === dejaLie) || (String(b.apimo) === k) - (String(a.apimo) === k) || a.apimo - b.apimo);
+      };
+      const inverse = (paires2, id) => {
+        const x = Object.entries(paires2 || {}).find(([, i]) => String(i) === String(id));
+        return x ? Number(x[0]) : null;
+      };
+      const paires = async () => {
+        const bon = (e2) => e2.paires && maintenant() - e2.paires_le < JOUR / 4;
+        let e = await M.lireEtat();
+        if (bon(e)) return e.paires;
+        return M.sous("apimo:paires", async () => {
+          e = await M.lireEtat();
+          if (bon(e)) return e.paires;
+          let fiches;
+          try {
+            fiches = (await Promise.all([...notre].map((a) => immo.biensAgence(a)))).flat();
+          } catch (x) {
+            if (e.paires) return e.paires;
+            throw x;
+          }
+          const biens = await apimo.tousLesBiens(), p = { ...e.paires || {} }, la = new Set(fiches.map((f) => String(f.id))), vus = {};
+          for (const f of fiches) {
+            const a = cibles(f.reference, biens, inverse(p, f.id))[0];
+            if (a) (vus[a.apimo] = vus[a.apimo] || []).push({ f, a });
+          }
+          for (const [n, l] of Object.entries(vus)) if (!p[n] || !la.has(String(p[n]))) {
+            const note = ({ f, a }) => (doubleRef(f.reference) === a.reference.toLowerCase() ? 4 : 0) + (f.statut !== "ASupprimer" ? 2 : 0);
+            p[n] = l.sort((x, y) => note(y) - note(x) || +y.f.id - +x.f.id)[0].f.id;
+          }
+          await M.ecrireEtat({ paires: p, paires_le: maintenant() });
+          return p;
+        });
+      };
+      const liens = () => paires().catch(async () => (await M.lireEtat()).paires || {});
+      const apimoDe = async (i, age) => {
+        if (!chez(i) || !doubleRef(i.reference)) return null;
+        const biens = await apimo.tousLesBiens(age);
+        return cibles(i.reference, biens, inverse((await M.lireEtat()).paires, i.id))[0] || null;
+      };
+      const fusionner = (i, a) => {
+        if (!a) return i;
+        const b = { ...i, apimo: a.apimo, ville_id: a.ville_id, pays: a.pays, transaction: a.transaction, utilisateur: a.utilisateur, references: [.../* @__PURE__ */ new Set([...a.references, String(i.reference)])], statut: a.statut, diffuse: a.diffuse ?? i.diffuse ?? null };
+        for (const k of ["surface", "pieces", "chambres", "type", "ville", "code_postal", "negociateur_id"]) b[k] = a[k] || i[k] || null;
+        b.prix = a.prix;
+        if (a.photos && a.photos.length) b.photos = a.photos;
+        if (a.annonce) b.annonce = X.fusionAnnonce(a.annonce, i.annonce);
+        return b;
+      };
+      const completer = async (i, age) => {
+        if (!chez(i)) return i;
+        try {
+          return fusionner(i, await apimoDe(i, age));
+        } catch (e) {
+          return { ...i, sans_apimo: true };
+        }
+      };
+      const situer = async (a, { frais = false } = {}) => {
+        const p = (await paires())[a.apimo];
+        if (p) return { immo: p };
+        if (frais) {
+          const l = (await Promise.all([.../* @__PURE__ */ new Set([a.reference, String(a.apimo)])].map((r) => immo.biensParReference(`${r}_${r}`)))).flat().filter(chez);
+          if (l[0]) {
+            await noter("paires", { [a.apimo]: l[0].id });
+            return { immo: l[0].id, fiche: l[0] };
+          }
+        }
+        const k = `${a.reference}|${a.date_mandat}`, v = ((await M.lireEtat()).verifies || {})[a.apimo];
+        if (v && v.k === k && maintenant() - v.le < 7 * JOUR) return v.ailleurs ? { ailleurs: v.ailleurs } : {};
+        let ailleurs = null;
+        if (a.date_mandat && a.reference !== String(a.apimo)) {
+          for (const b of await immo.biensParReference(a.reference)) if (!chez(b) && await immo.dateMandat(b.id) === a.date_mandat) ailleurs = b.id;
+        }
+        await noter("verifies", { [a.apimo]: { k, le: maintenant(), ...ailleurs ? { ailleurs } : {} } });
+        return ailleurs ? { ailleurs } : {};
+      };
+      const presenter = async (a, o) => {
+        const s = await situer(a, o);
+        if (s.ailleurs) return null;
+        if (!s.immo) return a;
+        const i = s.fiche || await immo.bienParId(s.immo).catch(reste);
+        return i ? fusionner(i, a) : { ...a, id: s.immo };
+      };
+      const reunir = async (I, A, o) => {
+        const out = [], pris = /* @__PURE__ */ new Set();
+        for (const i of I) {
+          const a = chez(i) ? await apimoDe(i).catch(() => void 0) : null;
+          if (a === void 0) {
+            out.push({ ...i, sans_apimo: true });
+            continue;
+          }
+          if (!a) {
+            out.push(i);
+            continue;
+          }
+          if (pris.has(a.apimo)) continue;
+          pris.add(a.apimo);
+          const p = (await liens())[a.apimo];
+          out.push(p && String(p) !== String(i.id) ? await presenter(a, o) || fusionner(i, a) : fusionner(i, a));
+        }
+        const seuls = A.filter((a) => !pris.has(a.apimo) && pris.add(a.apimo));
+        for (let k = 0; k < seuls.length; k += 5) for (const b of await Promise.all(seuls.slice(k, k + 5).map((a) => presenter(a, o)))) if (b && !out.some((x) => String(x.id) === String(b.id))) out.push(b);
+        return out;
+      };
+      const lesDeux = async (fi, fa, o) => {
+        const [I, A] = await Promise.all([fi(), fa().catch((e) => ({ e }))]);
+        if (A.e && !I.length) throw A.e;
+        return reunir(I, A.e ? [] : A, o);
+      };
+      const parId = async (id, lireImmo, age) => {
+        if (X.estApimo(id)) return null;
+        let i, err = null;
+        try {
+          i = await lireImmo();
+        } catch (e) {
+          if (!introuvable(e)) throw e;
+          err = e;
+        }
+        if (i) return completer(i, age);
+        const n = inverse((await M.lireEtat()).paires, id), a = n ? (await apimo.tousLesBiens(age)).find((x) => x.apimo === n) : null;
+        if (a) return { ...a, id: isFinite(+id) ? +id : id };
+        if (err) throw err;
+        return null;
+      };
+      const versApimo = async (bienId) => {
+        if (X.estApimo(bienId)) return Number(bienId);
+        const n = inverse((await M.lireEtat()).paires, bienId);
+        if (n) return X.numero(n);
+        const a = await apimoDe(await immo.bienParId(bienId).catch(reste));
+        return a ? X.numero(a.apimo) : null;
+      };
+      const de = (id) => X.estApimo(id) ? apimo : immo;
+      const vueDe = (cible) => {
+        const ici = cible === "apimo" ? apimo : immo, la = cible === "apimo" ? immo : apimo, nom = cible === "apimo" ? "Immofacile" : "Apimo";
+        let autre = null, parEmail = false;
+        const notes = [];
+        const chercher = (k) => async (v) => {
+          if (k === "contactsParEmail") parEmail = true;
+          const l = await ici[k](v);
+          if (l.length || autre || k === "contactsParTelephone" && parEmail) return l;
+          try {
+            const c = (await la[k](v))[0];
+            if (c) autre = { logiciel: nom, contact: c };
+          } catch (e) {
+            notes.push(`recherche dans ${nom} impossible : ${e.message}`);
+          }
+          return l;
+        };
+        return { contactsParEmail: chercher("contactsParEmail"), contactsParTelephone: chercher("contactsParTelephone"), autre: () => autre, notes };
+      };
+      const leger = (b) => {
+        if (!b) return b;
+        const { photos, annonce, ...reste2 } = b;
+        return reste2;
+      };
+      const crm = {
+        ...immo,
+        nom: "immofacile + apimo",
+        deux: true,
+        tousLesBiens: void 0,
+        // recherche par critères : biensParCriteres, qui réunit les deux
+        tester: async () => {
+          const [i, a] = await Promise.all([immo.tester(), apimo.tester()]);
+          return { ok: i.ok && a.ok, agences: [...i.agences, ...a.agences] };
+        },
+        /* un numéro d'Apimo mène à la fiche réunie ; Immofacile muet : la fiche d'Apimo telle quelle */
+        bienParId: async (id) => {
+          if (!X.estApimo(id)) return leger(await parId(id, () => immo.bienParId(id)));
+          const a = await apimo.bienParId(id);
+          return a && leger(await presenter(a).catch(() => a));
+        },
+        /* ce que lit le bot : le numéro demandé est toujours celui rendu, un dossier ouvert garde le sien */
+        bienEtPhotos: async (id, dossier) => {
+          if (X.estApimo(id)) return apimo.bienEtPhotos(id);
+          const b = await parId(id, () => immo.bienEtPhotos(id, dossier), 2 * 6e4);
+          if (!b) throw Object.assign(new Error("bien introuvable"), { http: 404 });
+          return b;
+        },
+        photosBien: async (id, dossier) => X.estApimo(id) ? apimo.photosBien(id) : immo.photosBien(id, dossier),
+        biensParReference: async (ref) => (await lesDeux(() => immo.biensParReference(ref), () => apimo.biensParReference(ref), { frais: true })).map(leger),
+        biensParCriteres: async (q, o = {}) => (await lesDeux(() => immo.biensParCriteres(q, o), () => apimo.biensParCriteres(q, o))).slice(0, o.max || 2).map(leger),
+        biensCorrespondants: async (q = {}, { max = 10, dossier = "", exclure = [] } = {}) => {
+          const P = await liens(), sans = new Set(exclure.map(String));
+          for (const [n, i] of Object.entries(P)) if (sans.has(String(i)) || sans.has(String(X.numero(n)))) {
+            sans.add(String(i));
+            sans.add(String(X.numero(n)));
+          }
+          const [I, A] = await Promise.all([immo.biensCorrespondants(q, { max, dossier, exclure: [...sans].filter((x) => !X.estApimo(x)) }), apimo.biensCorrespondants(q, { max: max + 5, exclure: [...sans] }).catch(() => [])]);
+          const deImmo = (await reunir(I, [])).filter((b) => !b.apimo || b.statut === "EnCours" && b.transaction === "vente"), connus = new Set(deImmo.map((b) => b.apimo).filter(Boolean));
+          const deApimo = (await Promise.all(A.filter((a) => !connus.has(a.apimo)).slice(0, max).map((a) => presenter(a).catch(() => null)))).filter((b) => b && !sans.has(String(b.id)));
+          const out = [];
+          for (let k = 0; out.length < max && (k < deImmo.length || k < deApimo.length); k++) for (const b of [deImmo[k], deApimo[k]]) if (b && out.length < max && !out.some((x) => String(x.id) === String(b.id))) out.push({ ...b, photos: (b.photos || []).slice(0, 10) });
+          return out;
+        },
+        /* sans bien précis : Immofacile d'abord, puis Apimo. Un bien suivi dans Apimo est rendu sous ses deux numéros. */
+        contactsParEmail: async (e) => {
+          const l = await immo.contactsParEmail(e);
+          return l.length ? l : apimo.contactsParEmail(e).catch(() => []);
+        },
+        contactsParTelephone: async (t) => {
+          const l = await immo.contactsParTelephone(t);
+          return l.length ? l : apimo.contactsParTelephone(t).catch(() => []);
+        },
+        contact: (id) => de(id).contact(id),
+        suivis: async (id) => {
+          if (!X.estApimo(id)) return immo.suivis(id);
+          const P = await liens();
+          return (await apimo.suivis(id)).flatMap((s) => {
+            const i = P[X.brut(s.bien)];
+            return i ? [{ ...s, bien: String(i) }, s] : [s];
+          });
+        },
+        creerContact: ({ logiciel: l, utilisateur, ...d }) => l === "apimo" ? apimo.creerContact({ ...d, utilisateur }) : immo.creerContact(d),
+        majContact: (id, p) => de(id).majContact(id, p),
+        couleurContact: (id, couleur, o) => X.estApimo(id) ? apimo.couleurContact(id, couleur, o) : immo.couleurContact(id, couleur),
+        creerRecherche: (id, r) => {
+          if (X.estApimo(id)) return apimo.creerRecherche(id, r);
+          const { portail, provenance, negociateur, ville_id, ...x } = r;
+          return immo.creerRecherche(id, x);
+        },
+        majRecherche: (id, rid, r) => de(id).majRecherche(id, rid, r),
+        ajouterAction: (id, a) => de(id).ajouterAction(id, a),
+        ajouterConsentement: (id, a) => de(id).ajouterConsentement(id, a),
+        /* case RGPD et conformité : propres à Immofacile ; chez Apimo, le consentement par canal suffit */
+        confirmerRgpd: async (id) => X.estApimo(id) ? { id, confirme: true, sans_objet: true } : immo.confirmerRgpd(id),
+        lierBien: async (contactId, bienId) => {
+          if (X.estApimo(contactId)) {
+            const n = await versApimo(bienId);
+            if (n) return apimo.lierBien(contactId, n);
+            const b = await immo.bienParId(bienId).catch(reste);
+            await apimo.noterUneFois(contactId, `Demande aussi le bien ${b && b.reference || bienId} (Immofacile)`);
+            return { id: contactId, confirme: true, sans_lien: true };
+          }
+          if (!X.estApimo(bienId)) return immo.lierBien(contactId, bienId);
+          const p = (await paires())[X.brut(bienId)];
+          if (p) return immo.lierBien(contactId, p);
+          throw Object.assign(new Error("ce bien n'existe que dans Apimo : la fiche Immofacile du contact ne peut pas y \xEAtre reli\xE9e"), { permanent: true });
+        },
+        catalogue: async function* (o) {
+          for await (const lot of immo.catalogue(o)) yield await Promise.all(lot.map((i) => completer(i)));
+        },
+        /* Où écrire ce lead ? Rend { crm, dos, logiciel, adapter } : la vue pour chercher la personne, le dossier sans la fiche de l'autre logiciel, et le plan complété. */
+        pourBien: (bien, dos) => {
+          if (!bien) {
+            if (!dos || !X.estApimo(dos.contact_id)) return { crm, dos };
+            const v2 = vueDe("apimo");
+            return { dos, autre: v2.autre, notes: v2.notes, crm: { ...crm, contactsParEmail: v2.contactsParEmail, contactsParTelephone: v2.contactsParTelephone } };
+          }
+          const seulement = X.estApimo(bien.id) ? "apimo" : !bien.apimo && !bien.sans_apimo ? "immofacile" : null, ouvert = dos && dos.contact_id && /^\d+$/.test(String(dos.contact_id)) ? logiciel(dos.contact_id) : null;
+          const garde = (id) => id && /^\d+$/.test(String(id)) && logiciel(id) !== cible ? null : id;
+          const cible = seulement || ouvert || (R.biens_communs === "immofacile" ? "immofacile" : "apimo"), v = vueDe(cible);
+          const inconnu = bien.sans_apimo && !ouvert && R.biens_communs !== "immofacile" ? async () => {
+            throw Object.assign(new Error("Apimo n'a pas r\xE9pondu pour ce bien"), { temporaire: true });
+          } : null;
+          const contact_id = dos && garde(dos.contact_id), recherche_id = dos && (contact_id === dos.contact_id ? garde(dos.recherche_id) : null);
+          const mien = dos && (contact_id !== dos.contact_id || recherche_id !== dos.recherche_id) ? { ...dos, contact_id, recherche_id } : dos;
+          return {
+            logiciel: cible,
+            dos: mien,
+            autre: v.autre,
+            notes: v.notes,
+            /* le propriétaire est connu par sa fiche Immofacile : même fiche, sinon même e-mail, sinon même téléphone */
+            estProprietaire: async (c, contact) => {
+              if (contact && String(contact.id) === String(bien.proprietaire_id)) return true;
+              if (cible !== "apimo" || !(c.email || c.telephone)) return false;
+              const p = await immo.contact(bien.proprietaire_id).catch(() => null), neuf = (t) => String(t || "").replace(/\D/g, "").slice(-9), bas = (e) => String(e || "").trim().toLowerCase();
+              return !!p && (c.email ? [p.email, ...p.emails || []].some((e) => bas(e) === bas(c.email)) : (p.telephones || []).some((t) => neuf(t) === neuf(c.telephone)));
+            },
+            crm: { ...crm, contactsParEmail: inconnu || v.contactsParEmail, contactsParTelephone: inconnu || v.contactsParTelephone, confirmerRgpd: cible === "apimo" ? void 0 : crm.confirmerRgpd },
+            /* dossier déjà ouvert dans Apimo : le lien contact-bien est redemandé à chaque passage (sans effet s'il existe), il a pu échouer la première fois */
+            adapter: (actions, { negociateur, portail, origine: provenance } = {}) => cible !== "apimo" ? actions : (mien && mien.contact_id && actions.length && !actions.some((a) => a.op === "lierBien") ? [{ op: "lierBien", bien: bien.id }, ...actions] : actions).map((a) => {
+              if (a.op === "creerContact") {
+                const { origine, agence, ...d } = a.donnees;
+                return { ...a, donnees: { ...d, logiciel: "apimo", utilisateur: (bien.utilisateur || {}).id || null } };
+              }
+              if (a.op === "majContact") {
+                const { origine, agence, ...d } = a.donnees;
+                return Object.keys(d).length ? { ...a, donnees: { ...d, ...d.negociateur ? { utilisateur: (bien.utilisateur || {}).id || null } : {} } } : null;
+              }
+              if (a.op === "creerRecherche") return { ...a, donnees: { ...a.donnees, negociateur, portail, provenance, ville_id: bien.ville_id || null, pays: a.donnees.pays || bien.pays || "FR" } };
+              return a;
+            }).filter(Boolean)
+          };
+        },
+        /* même ensemble, avec la partie Immofacile remplacée (catalogue local) */
+        surImmofacile: async (fn) => creer({ immo: await fn(immo), apimo, reglages: R, magasin: M, maintenant })
+      };
+      return crm;
+    };
+    module2.exports = { creer };
   }
 });
 
@@ -97165,10 +98316,21 @@ var require_crm = __commonJS({
     "use strict";
     var ADAPTATEURS = { immofacile: require_immofacile(), salesforce: require_salesforce(), memoire: require_memoire() };
     var { ombre } = require_ombre();
+    var MEMOIRES = /* @__PURE__ */ new Map();
+    var enMemoire = (cfg) => {
+      const k = JSON.stringify([cfg.site_id, cfg.apimo.agences]);
+      if (!MEMOIRES.has(k)) MEMOIRES.set(k, require_apimo().magasinMemoire());
+      return MEMOIRES.get(k);
+    };
     var creerCrm = (type, cfg = {}, { mode = "ombre" } = {}) => {
       const A = ADAPTATEURS[type];
       if (!A) throw Object.assign(new Error(`CRM inconnu : ${type} (disponibles : ${Object.keys(ADAPTATEURS).join(", ")})`), { permanent: true });
-      const crm = A.creer({ ...cfg, lectureSeule: mode !== "reel" });
+      const c = { ...cfg, lectureSeule: mode !== "reel" };
+      let crm = A.creer(c);
+      if (type === "immofacile" && cfg.apimo && cfg.apimo.actif !== false && Object.keys(cfg.apimo.agences || {}).length) {
+        const Apimo = require_apimo(), magasin = cfg.magasin || enMemoire(cfg);
+        crm = require_deux().creer({ immo: crm, apimo: Apimo.creer({ ...c, magasin }), reglages: cfg.apimo, magasin, maintenant: cfg.maintenant });
+      }
       return mode === "reel" ? crm : ombre(crm);
     };
     module2.exports = { creerCrm, ADAPTATEURS };
@@ -97381,50 +98543,6 @@ var require_leads = __commonJS({
   }
 });
 
-// src/lib/structure.js
-var require_structure = __commonJS({
-  "src/lib/structure.js"(exports2, module2) {
-    "use strict";
-    var TYPES2 = ["String", "Integer", "Float", "Bool", "Date", "JSON"];
-    var NOM = /^[a-z][a-z0-9_]{0,62}$/;
-    var perm = (m) => Object.assign(new Error(m), { permanent: true });
-    var versChamp = (c) => Array.isArray(c) ? { nom: c[0], type: c[1], ...c[2] || {} } : c;
-    var assurer = async (def) => {
-      const Table = require("@saltcorn/data/models/table"), Field = require("@saltcorn/data/models/field");
-      const db = require("@saltcorn/data/db");
-      const nom = String(def.nom || "").trim();
-      if (!NOM.test(nom)) throw perm(`nom de table invalide \xAB ${nom} \xBB (minuscules, chiffres, _)`);
-      const champs = (def.champs || []).map(versChamp);
-      for (const c of champs) {
-        if (!NOM.test(String(c.nom || ""))) throw perm(`nom de champ invalide \xAB ${c.nom} \xBB`);
-        if (!c.lien && !TYPES2.includes(c.type)) throw perm(`type inconnu pour \xAB ${c.nom} \xBB : ${c.type} (${TYPES2.join(", ")}, ou un lien)`);
-      }
-      const out = { table: nom, creee: false, champs_ajoutes: [] };
-      let t = await require_rafraichir().trouverTable(nom);
-      if (!t) {
-        const note = await require_rafraichir().libererNom(nom);
-        if (note) out.note = note;
-        t = await Table.create(nom, { min_role_read: +def.lecture || 1, min_role_write: +def.ecriture || 1, description: def.description || "" });
-        out.creee = true;
-      }
-      const have = new Set(t.getFields().map((f) => f.name));
-      for (const c of champs) {
-        if (have.has(c.nom)) continue;
-        const base = { table: t, name: c.nom, label: c.libelle || c.label || c.nom, required: out.creee ? !!(c.obligatoire || c.required) : false, is_unique: !!(c.unique || c.is_unique) };
-        if (c.lien) await Field.create({ ...base, type: `Key to ${c.lien}`, reftable_name: c.lien, attributes: c.attributes || {} });
-        else await Field.create({ ...base, type: c.type, attributes: { ...c.options ? { options: c.options } : {}, ...c.attributes || {} } });
-        out.champs_ajoutes.push(c.nom);
-      }
-      if (out.creee || out.champs_ajoutes.length) await require_rafraichir().rafraichir();
-      if (!db.isSQLite) {
-        for (const f of def.index || []) if (NOM.test(f)) await db.query(`create index if not exists "${nom}_${f}_idx" on "${db.getTenantSchema()}"."${nom}" ("${f}")`);
-      }
-      return { ...out, t: Table.findOne({ name: nom }) };
-    };
-    module2.exports = { assurer, TYPES: TYPES2 };
-  }
-});
-
 // src/lib/verrou.js
 var require_verrou = __commonJS({
   "src/lib/verrou.js"(exports2, module2) {
@@ -97517,6 +98635,64 @@ var require_verrou = __commonJS({
       } };
     };
     module2.exports = { sous, prendre, enMemoire };
+  }
+});
+
+// src/lib/structure.js
+var require_structure = __commonJS({
+  "src/lib/structure.js"(exports2, module2) {
+    "use strict";
+    var TYPES2 = ["String", "Integer", "Float", "Bool", "Date", "JSON"];
+    var NOM = /^[a-z][a-z0-9_]{0,62}$/;
+    var perm = (m) => Object.assign(new Error(m), { permanent: true });
+    var versChamp = (c) => Array.isArray(c) ? { nom: c[0], type: c[1], ...c[2] || {} } : c;
+    var assurer = async (def) => {
+      const Table = require("@saltcorn/data/models/table"), Field = require("@saltcorn/data/models/field");
+      const db = require("@saltcorn/data/db");
+      const nom = String(def.nom || "").trim();
+      if (!NOM.test(nom)) throw perm(`nom de table invalide \xAB ${nom} \xBB (minuscules, chiffres, _)`);
+      const champs = (def.champs || []).map(versChamp);
+      for (const c of champs) {
+        if (!NOM.test(String(c.nom || ""))) throw perm(`nom de champ invalide \xAB ${c.nom} \xBB`);
+        if (!c.lien && !TYPES2.includes(c.type)) throw perm(`type inconnu pour \xAB ${c.nom} \xBB : ${c.type} (${TYPES2.join(", ")}, ou un lien)`);
+      }
+      const R = require_rafraichir(), schema = db.getTenantSchema(), voulus = db.isSQLite ? [] : (def.index || []).filter((f) => NOM.test(f));
+      const absents = (t2) => {
+        const la = new Set(t2 ? t2.getFields().map((f) => f.name) : []);
+        return champs.filter((c) => !la.has(c.nom));
+      };
+      const sansIndex = async () => {
+        if (!voulus.length) return [];
+        const r = await db.query("select indexname from pg_indexes where schemaname = $1 and tablename = $2", [schema, nom]), la = new Set((r && r.rows || []).map((x) => x.indexname));
+        return voulus.filter((f) => !la.has(`${nom}_${f}_idx`.slice(0, 63)));
+      };
+      let t = await R.trouverTable(nom);
+      const out = { table: nom, creee: false, champs_ajoutes: [] };
+      if (t && !absents(t).length && !(await sansIndex()).length) return { ...out, t };
+      return require_verrou().sous("table:" + nom, async () => {
+        try {
+          await require("@saltcorn/data/db/state").getState().refresh_tables(true);
+        } catch (e) {
+        }
+        t = await R.trouverTable(nom);
+        if (!t) {
+          const note = await R.libererNom(nom);
+          if (note) out.note = note;
+          t = await Table.create(nom, { min_role_read: +def.lecture || 1, min_role_write: +def.ecriture || 1, description: def.description || "" });
+          out.creee = true;
+        }
+        for (const c of absents(t)) {
+          const base = { table: t, name: c.nom, label: c.libelle || c.label || c.nom, required: out.creee ? !!(c.obligatoire || c.required) : false, is_unique: !!(c.unique || c.is_unique) };
+          if (c.lien) await Field.create({ ...base, type: `Key to ${c.lien}`, reftable_name: c.lien, attributes: c.attributes || {} });
+          else await Field.create({ ...base, type: c.type, attributes: { ...c.options ? { options: c.options } : {}, ...c.attributes || {} } });
+          out.champs_ajoutes.push(c.nom);
+        }
+        if (out.creee || out.champs_ajoutes.length) await R.rafraichir();
+        for (const f of await sansIndex()) await db.query(`create index if not exists "${nom}_${f}_idx" on "${schema}"."${nom}" ("${f}")`);
+        return { ...out, t: Table.findOne({ name: nom }) };
+      });
+    };
+    module2.exports = { assurer, TYPES: TYPES2 };
   }
 });
 
@@ -98009,6 +99185,13 @@ var require_schema = __commonJS({
         ["vecteur", "String"],
         ["cree_le", "Date"]
       ] },
+      apimo: { name: "ld_apimo", desc: "Copie d'Apimo : biens, empreintes des contacts (ni e-mail ni t\xE9l\xE9phone en clair), \xE9tat des lectures", index: ["cle", "numero"], fields: [
+        ["genre", "String", { required: true }],
+        ["numero", "String"],
+        ["cle", "String"],
+        ["valeur", "String"],
+        ["maj_le", "Date"]
+      ] },
       champs: { name: "ld_champs", desc: "Chaque valeur lue dans un mail et d'o\xF9 elle vient", index: ["lead"], fields: [
         ["lead", "Integer", { required: true }],
         ["champ", "String"],
@@ -98206,6 +99389,7 @@ var require_conf = __commonJS({
         const lu = await require_routage_tables().lireRoutage(noms, fuseau || "Europe/Paris", { id });
         conf.routage = { ...lu, personnes: lu.personnes.map((p) => ({ ...p, alias: p.alias || [] })) };
       }
+      if (reglagesCrm.apimo) reglagesCrm.apimo = { ...reglagesCrm.apimo, personnes: conf.routage.personnes };
       const crm = { type: R.crm, reglages: reglagesCrm, prefixe: R.prefixe_secrets || "LEADS_CRM", mode: R.mode === "reel" ? "reel" : "ombre" };
       return { conf, crm, reglages: R, idMoteur };
     };
@@ -98259,6 +99443,91 @@ var require_registry = __commonJS({
     };
     var externalBlocks = () => EXTERNAL;
     module2.exports = { registerExternal: registerExternal2, externalBlocks, scanPlugins, EXT_RE };
+  }
+});
+
+// src/lib/leads/tables/apimo.js
+var require_apimo2 = __commonJS({
+  "src/lib/leads/tables/apimo.js"(exports2, module2) {
+    "use strict";
+    var S = require_schema();
+    var verrou = require_verrou();
+    var G = globalThis[Symbol.for("dysizz-flow.leads.apimo")] || (globalThis[Symbol.for("dysizz-flow.leads.apimo")] = { tables: /* @__PURE__ */ new Map(), biens: /* @__PURE__ */ new Map(), memoire: /* @__PURE__ */ new Map() });
+    var base = () => require("@saltcorn/data/db");
+    var cleDe = () => base().getTenantSchema() + ":" + S.prefixe();
+    var table = async () => {
+      const k = cleDe();
+      if (!G.tables.has(k)) G.tables.set(k, (async () => {
+        const d = S.definitions().find((x) => x.k === "apimo");
+        await require_structure().assurer(d);
+        return `"${base().getTenantSchema()}"."${d.nom}"`;
+      })().catch((e) => {
+        G.tables.delete(k);
+        throw e;
+      }));
+      return G.tables.get(k);
+    };
+    var q = async (sql, v = []) => (await base().query(sql.replace(/\$T/g, await table()), v)).rows || [];
+    var paquets = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
+    var enBase = {
+      lireEtat: async () => {
+        const r = (await q(`select valeur from $T where genre = 'etat' order by id limit 1`))[0];
+        return r ? JSON.parse(r.valeur) : {};
+      },
+      /* fusion faite par la base : deux processus qui notent des choses différentes ne s'effacent pas */
+      ecrireEtat: async (partiel) => {
+        const v = [JSON.stringify(partiel), /* @__PURE__ */ new Date()], maj = () => q(`update $T set valeur = (valeur::jsonb || $1::jsonb)::text, maj_le = $2 where id = (select id from $T where genre = 'etat' order by id limit 1) returning id`, v);
+        if (!(await maj()).length) {
+          await q(`insert into $T (genre, numero, valeur, maj_le) select 'etat', '0', '{}', $1 where not exists (select 1 from $T where genre = 'etat')`, [v[1]]);
+          await maj();
+        }
+      },
+      /* compte un appel ; faux si le plafond du jour est atteint */
+      compter: async (jour, plafond) => {
+        if (!(await q(`select 1 from $T where genre = 'compteur' and numero = $1 limit 1`, [jour])).length) {
+          await q(`insert into $T (genre, numero, valeur, maj_le) select 'compteur', $1, '0', $2 where not exists (select 1 from $T where genre = 'compteur' and numero = $1)`, [jour, /* @__PURE__ */ new Date()]);
+          await q(`delete from $T where genre = 'compteur' and maj_le < $1`, [new Date(Date.now() - 7 * 864e5)]);
+        }
+        return (await q(`update $T set valeur = (valeur::int + 1)::text, maj_le = $3 where genre = 'compteur' and numero = $1 and case when genre = 'compteur' then valeur::int < $2 else false end returning id`, [jour, plafond, /* @__PURE__ */ new Date()])).length > 0;
+      },
+      appelsDuJour: async (jour) => Number(((await q(`select valeur from $T where genre = 'compteur' and numero = $1 order by id limit 1`, [jour]))[0] || {}).valeur || 0),
+      /* relus seulement quand la copie a changé */
+      biens: async () => {
+        const k = cleDe(), m = (await q(`select count(*)::int as n, max(maj_le) as le, max(id) as d from $T where genre = 'bien'`))[0], v = `${m.n}|${m.le ? new Date(m.le).getTime() : 0}|${m.d}`, c = G.biens.get(k);
+        if (c && c.v === v) return c.l;
+        const l = (await q(`select valeur from $T where genre = 'bien' order by numero`)).map((r) => JSON.parse(r.valeur));
+        G.biens.set(k, { v, l });
+        return l;
+      },
+      poserBiens: async (liste, { complet = false } = {}) => {
+        if (!liste.length && !complet) return;
+        await q(`with x as (select * from jsonb_to_recordset($1::jsonb) as x(numero text, valeur text)), d as (delete from $T where genre = 'bien' and ($2 or numero = any($4::text[])))
+      insert into $T (genre, numero, valeur, maj_le) select 'bien', numero, valeur, $3 from x`, [JSON.stringify(liste.map((b) => ({ numero: String(b.apimo), valeur: JSON.stringify(b) }))), !!complet, /* @__PURE__ */ new Date(), liste.map((b) => String(b.apimo))]);
+      },
+      contacts: async (cle) => cle ? (await q(`select distinct on (numero) numero, valeur from $T where genre = 'contact' and cle = $1 order by numero, id desc`, [cle])).map((r) => ({ numero: Number(r.numero), ...JSON.parse(r.valeur) })) : [],
+      contactParNumero: async (n) => {
+        const r = (await q(`select numero, valeur from $T where genre = 'contact' and numero = $1 order by id desc limit 1`, [String(Number(n))]))[0];
+        return r ? { numero: Number(r.numero), ...JSON.parse(r.valeur) } : null;
+      },
+      /* les empreintes d'un contact remplacent toutes les anciennes ; sans e-mail ni téléphone, une ligne garde son agence.
+         Numéros passés en tableau : en jointure, la base pouvait comparer chaque ligne à chaque contact (45 s pour la première copie) */
+      poserContacts: async (liste) => {
+        for (const l of paquets(liste, 2e3)) await q(
+          `with x as (select * from jsonb_to_recordset($1::jsonb) as x(numero text, cle text, valeur text)), d as (delete from $T where genre = 'contact' and numero = any($3::text[]))
+      insert into $T (genre, numero, cle, valeur, maj_le) select 'contact', numero, cle, valeur, $2 from x`,
+          [JSON.stringify(l.flatMap((c) => (c.cles.length ? [...new Set(c.cles)] : [null]).map((cle) => ({ numero: String(c.numero), cle, valeur: JSON.stringify({ agence: c.agence, cree_le: c.cree_le || null }) })))), /* @__PURE__ */ new Date(), l.map((c) => String(c.numero))]
+        );
+      },
+      /* d'abord une file dans ce processus : au plus une connexion à la base occupée par verrou */
+      sous: (cle, fn) => verrou.enMemoire(`${cleDe()}:${cle}`, () => verrou.sous(`${S.prefixe()}${cle}`, fn, { attente_ms: 12e4 }))
+    };
+    var magasin = () => {
+      if (!base().isSQLite) return enBase;
+      const k = cleDe();
+      if (!G.memoire.has(k)) G.memoire.set(k, require_apimo().magasinMemoire());
+      return G.memoire.get(k);
+    };
+    module2.exports = { magasin };
   }
 });
 
@@ -98370,7 +99639,8 @@ var require_api = __commonJS({
             return void 0;
           }
         };
-        return require_crm().creerCrm(type, { ...reglages || {}, secret }, { mode });
+        const deux = type === "immofacile" && reglages && reglages.apimo ? { magasin: require_apimo2().magasin() } : {};
+        return require_crm().creerCrm(type, { ...reglages || {}, ...deux, secret }, { mode });
       },
       /* client IA dont la clé est lue dans l'environnement puis le coffre (jamais renvoyée) ;
          fournisseur « saltcorn » = le plugin large-language-model déjà réglé, sans clé à ranger ici */
@@ -98534,6 +99804,7 @@ var require_catalogue = __commonJS({
     var { tables } = require_schema();
     var { flowApi } = require_core3();
     var { charger } = require_conf();
+    var { estApimo } = require_apimo_bien();
     var G = globalThis[Symbol.for("dysizz-flow.leads.catalogue")] || (globalThis[Symbol.for("dysizz-flow.leads.catalogue")] = { cache: /* @__PURE__ */ new Map() });
     var tenant = () => {
       let t = "public";
@@ -98650,7 +99921,7 @@ var require_catalogue = __commonJS({
         }
         if (!depuis) {
           const tous = await t.biens.getRows({ supprime: false });
-          for (const r of tous) if (!r.fictif && !vus.has(String(r.crm_id))) await t.biens.updateRow({ supprime: true }, r.id);
+          for (const r of tous) if (!r.fictif && !estApimo(r.crm_id) && !vus.has(String(r.crm_id))) await t.biens.updateRow({ supprime: true }, r.id);
         }
         const etat = `${depuis ? "delta" : "complet"} : ${n} bien(s) le ${debut.toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`;
         if (R) await t.reglages.updateRow({ catalogue_synchro_le: debut, catalogue_etat: etat }, R.id);
@@ -98676,7 +99947,7 @@ var require_catalogue = __commonJS({
       if (c && Date.now() - c.t < 6e4) return c.biens;
       const t = await tables();
       const R = (await t.reglages.getRows({}, { orderBy: "id", limit: 1 }))[0];
-      const biens = R && R.catalogue_synchro_le ? (await t.biens.getRows({ supprime: false })).filter((r) => !r.fictif).map(versBien) : [];
+      const biens = R && R.catalogue_synchro_le ? (await t.biens.getRows({ supprime: false })).filter((r) => !r.fictif && !estApimo(r.crm_id)).map(versBien) : [];
       G.cache.set(k, { t: Date.now(), biens });
       return biens;
     };
@@ -98686,7 +99957,8 @@ var require_catalogue = __commonJS({
       const t = await tables();
       return (await t.biens.getRows({ fictif: true, supprime: false })).filter((r) => String(r.reference || "").trim().toLowerCase() === v).map(versBien);
     };
-    var avecCatalogue = async (crm) => {
+    var avecCatalogue = async (crm) => crm.surImmofacile ? crm.surImmofacile(avecCatalogueLocal) : avecCatalogueLocal(crm);
+    var avecCatalogueLocal = async (crm) => {
       const biens = await biensLocaux().catch(() => []);
       const fictifs = (ref) => fictifsParReference(ref).catch(() => []);
       if (!biens.length) return { ...crm, biensParReference: async (ref) => {
@@ -99163,7 +100435,7 @@ var require_bot = __commonJS({
     var TAXE_FONCIERE = /^taxe fonci[eè]re$/i;
     var annonce = (a, { taxeFonciere = false } = {}) => {
       if (!a || typeof a !== "object") return {};
-      const details = {};
+      const details = {}, anglais = {};
       for (const c of a.criteres || []) {
         const id = +c.id, nom = String(c.nom || "").trim();
         const taxe = taxeFonciere && c.nature === "nombre" && TAXE_FONCIERE.test(nom);
@@ -99180,13 +100452,14 @@ var require_bot = __commonJS({
           if (!v) continue;
         }
         details[nom] = v;
+        if (c.valeur_en && c.nature === "texte") anglais[nom] = nettoyer(c.valeur_en, 400);
       }
       const par = (champ) => Object.fromEntries((a.descriptions || []).filter((d2) => ["fr", "en"].includes(d2.langue)).map((d2) => [d2.langue, nettoyer(d2[champ], champ === "titre" ? 160 : 2500)]).filter(([, v]) => v));
       const pieces = (a.pieces || []).map((x) => [x.piece, x.surface ? `${x.surface} m\xB2` : "", x.niveau, nettoyer(x.commentaire, 120)].filter(Boolean).join(" \xB7 ")).filter(Boolean).slice(0, 30);
       const out = {};
       if (Object.keys(details).length) out.details = details;
       const { traduireValeur } = require_traduction();
-      const en = Object.fromEntries(Object.entries(details).map(([k, v]) => [k, traduireValeur(v)]).filter(([, v]) => v));
+      const en = Object.fromEntries(Object.entries(details).map(([k, v]) => [k, anglais[k] || traduireValeur(v)]).filter(([, v]) => v));
       if (Object.keys(en).length) out.details_en = en;
       const t = par("titre"), d = par("texte");
       if (Object.keys(t).length) out.titre_annonce = t;
@@ -100002,7 +101275,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.34.0",
+      version: "2.35.0",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
@@ -100299,14 +101572,15 @@ var require_bot2 = __commonJS({
           const c = flowApi().crmDepuisCoffre(crm.type, crm.reglages, crm.prefixe, "reel");
           const precedents = (await tb.getRows({ tel9, type: "crm" }, { orderBy: "id", orderDesc: true, limit: 1e3 })).map((r) => json(r.donnees, {})).filter((d) => String(d.contact || "") === String(dos.contact_crm)).flatMap((d) => (d.resultats || []).filter((x) => x.fait));
           const avant = (precedents.find((x) => x.op === "couleurContact") || {}).couleur, uneFois = new Set(precedents.map((x) => x.une_fois).filter(Boolean));
-          for (const a of p.crm) {
+          const niveau = (couleur) => Object.keys(R.couleurs || {}).find((k) => String(R.couleurs[k]) === String(couleur));
+          for (const a of c.deux ? [...p.crm].sort((x, y) => (x.op === "couleurContact") - (y.op === "couleurContact")) : p.crm) {
             const trace = { op: a.op, ...a.couleur ? { couleur: a.couleur } : {}, ...a.une_fois ? { une_fois: a.une_fois } : {} };
             if (a.op === "couleurContact" && String(a.couleur) === String(avant) || a.une_fois && uneFois.has(a.une_fois)) {
               faits.push({ ...trace, fait: true, deja: true });
               continue;
             }
             try {
-              if (a.op === "couleurContact") await c.couleurContact(dos.contact_crm, a.couleur);
+              if (a.op === "couleurContact") await c.couleurContact(dos.contact_crm, a.couleur, { recherche: dos.recherche_crm, niveau: niveau(a.couleur) });
               else if (a.op === "lierBien") await c.lierBien(dos.contact_crm, a.bien_id);
               else if (a.op === "creerRecherche") {
                 if (dos.recherche_crm) {
@@ -101586,6 +102860,7 @@ var require_reprise_crm = __commonJS({
       "ajouterConsentement",
       "confirmerRgpd"
     ]);
+    var rgpdBon = (c) => !!(c && (c.apimo || c.rgpd_consent === true && c.conformite === 1));
     var lire = (v) => {
       try {
         return typeof v === "string" ? JSON.parse(v) : v || {};
@@ -101680,7 +102955,7 @@ var require_reprise_crm = __commonJS({
         const contact = await client.contact(id);
         const a = (r.dossier.actions || []).find((x) => x.op === "ajouterConsentement");
         result.consentement_confirme = !!(contact && contact.consentement);
-        result.rgpd_confirme = !!(contact && contact.rgpd_consent === true && contact.conformite === 1);
+        result.rgpd_confirme = rgpdBon(contact);
         result.motif_confirme = !!(result.consentement_confirme && a && contact.consentement_detail && contact.consentement_detail.raison === String(a.motif).slice(0, 64));
         result.motif = a ? String(a.motif).slice(0, 64) : null;
         if (!a) result.erreurs.push({ op: "ajouterConsentement", erreur: "aucune \xE9criture de consentement planifi\xE9e" });
@@ -101746,7 +103021,7 @@ var require_reprise_crm = __commonJS({
             const contact = await client.contact(id);
             result.contact_confirme = !!(contact && String(contact.id) === String(id));
             result.consentement_confirme = !!(contact && contact.consentement);
-            result.rgpd_confirme = !!(contact && contact.rgpd_consent === true && contact.conformite === 1);
+            result.rgpd_confirme = rgpdBon(contact);
             result.consentement_rgpd_confirme = !!(contact && contact.rgpd_consent === true);
             const dossier = lire(actuel.dossier);
             result.projet_id = dossier.execution && dossier.execution.rechercheId || dossier.dossier && dossier.dossier.recherche_id || null;
@@ -103211,7 +104486,8 @@ var require_taches = __commonJS({
       const r = await db().query(`update "${S()}"."${nom("mails")}" set corps_texte = '', corps_html = '', source_eml = '' where date_envoi < now() - ($1 || ' days')::interval and (corps_texte <> '' or corps_html <> '' or source_eml <> '')`, [String(j)]);
       return { effaces: r.rowCount || 0 };
     };
-    var creationSansReponse = (e) => e.op === "creerContact" && /résultat d'écriture inconnu/i.test(e.erreur);
+    var REJOUABLE_APIMO = /* @__PURE__ */ new Set(["lierBien", "creerRecherche", "ajouterConsentement", "majContact"]);
+    var rejouableSansReponse = (e) => /résultat d'écriture inconnu/i.test(e.erreur) && (e.op === "creerContact" || REJOUABLE_APIMO.has(e.op) && /^Apimo /.test(e.erreur));
     var reprendreCrm = async () => {
       const { reglages } = require_conf();
       if ((await reglages()).mode !== "reel") return { repris: 0 };
@@ -103219,7 +104495,7 @@ var require_taches = __commonJS({
       const { candidatsCrm, echecsCrm, lignesPeriode } = require_reprise_crm();
       const fin = new Date(Date.now() - 10 * 6e4), debut = new Date(Date.now() - 7 * 864e5);
       const key = S() + ":" + require_schema().prefixe();
-      const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin).filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !creationSansReponse(e))).sort((a, b) => Number(a.id) - Number(b.id));
+      const candidats = candidatsCrm(await lignesPeriode(debut, fin), debut, fin).filter((x) => !echecsCrm(x).some((e) => /inconnu|ambigu|non exposée|déclaré non conforme/i.test(e.erreur) && !rejouableSansReponse(e))).sort((a, b) => Number(a.id) - Number(b.id));
       const curseur = CURSEURS_CRM.get(key) || 0;
       const rows = [...candidats.filter((x) => Number(x.id) > curseur), ...candidats.filter((x) => Number(x.id) <= curseur)].slice(0, 25);
       const rapport = { candidats: rows.length, repris: 0, encore_en_echec: [], erreurs: [], emails_envoyes: 0 };
@@ -105047,6 +106323,7 @@ var require_leads_controle = __commonJS({
         }
         const R0 = cd && cd.reglages || {};
         const crmR = lu(R0.crm_reglages, {}) || {};
+        if (cd && cd.crm.reglages.apimo) crmR.apimo = cd.crm.reglages.apimo;
         if (!crmR.base || !crmR.site_id) {
           const ci = (await tous("config_immofacile"))[0];
           if (ci) {

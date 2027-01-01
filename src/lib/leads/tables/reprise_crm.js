@@ -6,6 +6,8 @@ const { traiterMail } = require("./dossier");
 
 const ERREURS_CRM = new Set(["creerContact", "majContact", "lierBien", "creerRecherche",
   "majRecherche", "ajouterAction", "ajouterConsentement", "confirmerRgpd"]);
+/* les cases RGPD n'existent que dans Immofacile ; chez Apimo, le consentement par canal suffit */
+const rgpdBon = (c) => !!(c && (c.apimo || (c.rgpd_consent === true && c.conformite === 1)));
 const lire = (v) => { try { return typeof v === "string" ? JSON.parse(v) : v || {}; } catch (_) { return {}; } };
 const lignesPeriode = async (debut, fin) => {
   const db = require("@saltcorn/data/db");
@@ -84,7 +86,7 @@ const reparerCrm = async ({ debut, fin, suivi = {} } = {}) => {
     const contact = await client.contact(id);
     const a = (r.dossier.actions || []).find((x) => x.op === "ajouterConsentement");
     result.consentement_confirme = !!(contact && contact.consentement);
-    result.rgpd_confirme = !!(contact && contact.rgpd_consent === true && contact.conformite === 1);
+    result.rgpd_confirme = rgpdBon(contact);
     result.motif_confirme = !!(result.consentement_confirme && a && contact.consentement_detail &&
       contact.consentement_detail.raison === String(a.motif).slice(0, 64));
     result.motif = a ? String(a.motif).slice(0, 64) : null;
@@ -149,7 +151,7 @@ const reparerSelection = async ({ ids, suivi = {}, actualiserConsentement = true
         const contact = await client.contact(id);
         result.contact_confirme = !!(contact && String(contact.id) === String(id));
         result.consentement_confirme = !!(contact && contact.consentement);
-        result.rgpd_confirme = !!(contact && contact.rgpd_consent === true && contact.conformite === 1);
+        result.rgpd_confirme = rgpdBon(contact);
         result.consentement_rgpd_confirme = !!(contact && contact.rgpd_consent === true);
         const dossier = lire(actuel.dossier);
         result.projet_id = dossier.execution && dossier.execution.rechercheId || dossier.dossier && dossier.dossier.recherche_id || null;
