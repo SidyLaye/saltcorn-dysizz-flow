@@ -1,4 +1,4 @@
-/* dysizz-flow 2.35.2 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.35.3 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.35.2" : "dev";
+    var VERSION2 = true ? "2.35.3" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -92676,6 +92676,7 @@ var require_portails = __commonJS({
       return null;
     };
     var OBJET_SITE = /^\s*(demande aupr[èe]s de|request to|cr[ée]ation (de )?compte sur|account creation on)\s+\S/i;
+    var ESTIMATION_BIENICI = /demande d.estimation/i;
     var PORTAILS = [
       {
         id: "leboncoin",
@@ -93020,8 +93021,29 @@ var require_portails = __commonJS({
         id: "bienici",
         nom: "BIEN ICI",
         test: (d) => /bienici\.com$/.test(d),
-        nature: (o) => /contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter/i.test(o) ? "lead" : "non_lead",
+        nature: (o) => /contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter/i.test(o) ? "lead" : ESTIMATION_BIENICI.test(o) ? "estimation" : "non_lead",
         regles: ({ L, o, texte, liens, r }) => {
+          if (ESTIMATION_BIENICI.test(o)) {
+            const plat = texte.replace(/\s+/g, " "), champ = (re2) => {
+              const m2 = plat.match(re2);
+              return m2 ? m2[1].trim() : null;
+            };
+            r.contact.nom_complet = champ(/coordonnées du prospect\s*(.{2,60}?)\s*(?:Téléphone|E-mail|Projet)\s*:/);
+            r.contact.telephone = champ(/Téléphone\s*:\s*(\+?\d[\d .]{8,})/);
+            r.contact.email = V.email(champ(/E-mail\s*:\s*(\S+@\S+)/) || "");
+            const projet = champ(/Projet\s*:\s*(.{3,120}?)\s*Les détails du bien/), bien = (champ(/détails du bien à estimer\s*(.{3,400}?)\s*(?:Évaluation|Nous vous souhaitons)/) || "").replace(/m²(?=\S)/g, "m\xB2 ");
+            r.message = ["Demande d'estimation re\xE7ue par Bien'ici.", projet && `Projet : ${projet}.`, bien && `Bien \xE0 estimer : ${bien}`].filter(Boolean).join("\n");
+            const debut = bien.split(" * ")[0], lieu = debut.match(new RegExp("(\\d{5}) (\\p{Lu}[\\p{L}' -]+)$", "u"));
+            r.bien.type = V.typeBien(debut.split(/[\d,]/)[0]);
+            r.bien.pieces = V.pieces(debut);
+            r.bien.surface = V.surface(debut);
+            if (lieu) {
+              r.bien.code_postal = lieu[1];
+              r.bien.ville = lieu[2].trim();
+            }
+            r.bien.prix = null;
+            return;
+          }
           const appel = (o + "\n" + texte).match(/(?:rappelez-le au|pouvez le rappeler à ce numéro\s*:?)\s*([+\d][\d .]{8,})/i);
           if (appel) {
             r.contact.telephone = appel[1].trim();
@@ -93512,7 +93534,7 @@ var require_portails = __commonJS({
           const no = o.match(/annonce\s*n[°o]\s*([\w-]*\d[\w-]*)/i);
           if (no && !r.bien.reference && !r.bien.reference_portail) r.bien.reference_portail = no[1];
         },
-        nature: (o) => /vous avez (un|une) (nouveau |nouvelle )?(contact|demande|message)|nouveau message|nouveau contact|^\W*contact\b|contact .*annonce|internaute|demande d.information|souhaite (plus d.)?information|nouveau contact|a un contact|intéressé par/i.test(o) && !/collaborateurs|profil|page agence|saviez-vous|soyez prêt|tenez vos clients|facture|abonnement|newsletter/i.test(o) ? "lead" : "non_lead"
+        nature: (o) => /vous avez (un|une) (nouveau |nouvelle )?(contact|demande|message)|nouveau message|nouveau contact|^\W*contact\b|contact .*annonce|internaute|demande d.information|souhaite (plus d.)?information|nouveau contact|a un contact|intéressé par|veut vous contacter/i.test(o) && !/collaborateurs|profil|page agence|saviez-vous|soyez prêt|tenez vos clients|facture|abonnement|newsletter/i.test(o) ? "lead" : "non_lead"
       },
       /* Rapport de quarantaine anti-spam : ce n'est pas un lead mais il peut en cacher. */
       /* Rapport de quarantaine Hornetsecurity (nouvel anti-spam d'un client, octobre 2026) : pas un lead ; son contenu n'est qu'en HTML */
@@ -101351,7 +101373,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.35.2",
+      version: "2.35.3",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",

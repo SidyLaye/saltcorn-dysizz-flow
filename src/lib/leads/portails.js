@@ -13,6 +13,8 @@ const cherche = (L, re) => { for (const l of L) { const m = l.match(re); if (m) 
 /* Chaque portail : id, nom, test(expediteur, objet), nature(objet, texte), regles(ctx) qui complète r. */
 /* objets des mails écrits par le formulaire des sites d'agence (AC3 / Immofacile) */
 const OBJET_SITE = /^\s*(demande aupr[èe]s de|request to|cr[ée]ation (de )?compte sur|account creation on)\s+\S/i;
+/* Bien’ici transmet une personne qui veut vendre ou connaître la valeur d’un bien : une estimation, comme chez Maisons & Appartements et Jestimo */
+const ESTIMATION_BIENICI = /demande d.estimation/i;
 const PORTAILS = [
   {
     id: "leboncoin", nom: "Leboncoin", test: (d, o) => /(^|\.)leboncoin\.fr$/.test(d),
@@ -240,8 +242,22 @@ const PORTAILS = [
   },
   {
     id: "bienici", nom: "BIEN ICI", test: (d) => /bienici\.com$/.test(d),
-    nature: (o) => (/contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter/i.test(o) ? "lead" : "non_lead"),
+    nature: (o) => (/contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter/i.test(o) ? "lead" : ESTIMATION_BIENICI.test(o) ? "estimation" : "non_lead"),
     regles: ({ L, o, texte, liens, r }) => {
+      /* demande d'estimation : le bien est celui de la personne, pas un des nôtres ; l'évaluation de Bien'ici n'est donc pas gardée comme prix.
+         Les lignes arrivent collées (« …du prospectClaire MARTINTéléphone : ») et la commune peut être à la ligne après le code postal */
+      if (ESTIMATION_BIENICI.test(o)) {
+        const plat = texte.replace(/\s+/g, " "), champ = (re) => { const m = plat.match(re); return m ? m[1].trim() : null; };
+        r.contact.nom_complet = champ(/coordonnées du prospect\s*(.{2,60}?)\s*(?:Téléphone|E-mail|Projet)\s*:/);
+        r.contact.telephone = champ(/Téléphone\s*:\s*(\+?\d[\d .]{8,})/); r.contact.email = V.email(champ(/E-mail\s*:\s*(\S+@\S+)/) || "");
+        const projet = champ(/Projet\s*:\s*(.{3,120}?)\s*Les détails du bien/), bien = (champ(/détails du bien à estimer\s*(.{3,400}?)\s*(?:Évaluation|Nous vous souhaitons)/) || "").replace(/m²(?=\S)/g, "m² ");
+        r.message = ["Demande d'estimation reçue par Bien'ici.", projet && `Projet : ${projet}.`, bien && `Bien à estimer : ${bien}`].filter(Boolean).join("\n");
+        const debut = bien.split(" * ")[0], lieu = debut.match(/(\d{5}) (\p{Lu}[\p{L}' -]+)$/u);
+        r.bien.type = V.typeBien(debut.split(/[\d,]/)[0]); r.bien.pieces = V.pieces(debut); r.bien.surface = V.surface(debut);
+        if (lieu) { r.bien.code_postal = lieu[1]; r.bien.ville = lieu[2].trim(); }
+        r.bien.prix = null;
+        return;
+      }
       const appel = (o + "\n" + texte).match(/(?:rappelez-le au|pouvez le rappeler à ce numéro\s*:?)\s*([+\d][\d .]{8,})/i);
       if (appel) { r.contact.telephone = appel[1].trim(); r.appel_manque = true; if (!r.message) r.message = "Appel manqué : le prospect a tenté de joindre l'agence par téléphone (Bien'ici)."; }
       if (/locataire/i.test(o)) r.projet = "location";
@@ -475,7 +491,7 @@ const PORTAILS = [
       const rf = texte.match(/\br[ée]f\.?\s*:\s*([\w-]*\d[\w-]*)/i); if (rf && !r.bien.reference) r.bien.reference = rf[1];
       const no = o.match(/annonce\s*n[°o]\s*([\w-]*\d[\w-]*)/i); if (no && !r.bien.reference && !r.bien.reference_portail) r.bien.reference_portail = no[1];
     },
-    nature: (o) => (/vous avez (un|une) (nouveau |nouvelle )?(contact|demande|message)|nouveau message|nouveau contact|^\W*contact\b|contact .*annonce|internaute|demande d.information|souhaite (plus d.)?information|nouveau contact|a un contact|intéressé par/i.test(o) && !/collaborateurs|profil|page agence|saviez-vous|soyez prêt|tenez vos clients|facture|abonnement|newsletter/i.test(o) ? "lead" : "non_lead") },
+    nature: (o) => (/vous avez (un|une) (nouveau |nouvelle )?(contact|demande|message)|nouveau message|nouveau contact|^\W*contact\b|contact .*annonce|internaute|demande d.information|souhaite (plus d.)?information|nouveau contact|a un contact|intéressé par|veut vous contacter/i.test(o) && !/collaborateurs|profil|page agence|saviez-vous|soyez prêt|tenez vos clients|facture|abonnement|newsletter/i.test(o) ? "lead" : "non_lead") },
   /* Rapport de quarantaine anti-spam : ce n'est pas un lead mais il peut en cacher. */
   /* Rapport de quarantaine Hornetsecurity (nouvel anti-spam d'un client, octobre 2026) : pas un lead ; son contenu n'est qu'en HTML */
   { id: "hornetsecurity", nom: "Rapport anti-spam (Hornetsecurity)", test: (d) => /(^|\.)hornetsecurity\.com$/.test(d), nature: () => "alerte_spam" },

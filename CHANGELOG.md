@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 2.35.3
+
+### Corrigé
+- Leads, Bien'ici : « Une nouvelle demande d'estimation dans votre secteur ! » était écartée comme un mail sans intérêt. Elle est traitée comme les autres demandes d'estimation : personne, projet et bien à estimer sont lus. L'évaluation donnée par Bien'ici n'est pas gardée comme prix, pour ne pas retrouver un bien qui n'est pas celui de la personne.
+- Leads, Superimmo : « Un utilisateur de Superimmo.com veut vous contacter » est un lead.
+
 ## 2.35.2
 
 ### Corrigé
