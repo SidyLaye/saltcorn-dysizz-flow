@@ -162,7 +162,7 @@ const etapeLire = async (mail, conf = {}, opts = {}) => {
   }
 
   /* Un mail qu'on ne sait pas classer, mais qui vient d'un prospect déjà suivi : c'est une relance. */
-  if (["inconnu", "reponse_campagne", "direct"].includes(r.nature) && connus.length && conv.role === "prospect") {
+  if ((["inconnu", "reponse_campagne", "direct"].includes(r.nature) && conv.role === "prospect" || r.objet_inconnu) && connus.length) {
     const dos = choisirDossier(connus, { references: cles.references, relais: cles.relais });
     if (dos) { r.nature = "relance"; r.reponse_client = true; if (dos.bien_id && !r.bien.id_crm && !r.bien.reference) { r.bien.id_crm = String(dos.bien_id); r.preuves["bien.id_crm"] = "dossier"; } }
   }
@@ -186,6 +186,8 @@ const etapeLire = async (mail, conf = {}, opts = {}) => {
     return fin();
   }
   if (r.suspect) d.motifs.push("à vérifier : " + r.suspect);
+  /* portail connu, objet inconnu : lu de notre mieux, mais c'est une personne qui décide. Sauf si ce prospect a déjà son dossier (relance). */
+  if (r.objet_inconnu && r.nature !== "relance") d.motifs.push(`à vérifier : ${r.portail_nom || r.portail} envoie un contact sous un objet inconnu`);
   /* Jamais automatisés (cas du 12/12 : une demande de confirmation de révocation de mandat, lue « réclamation » par l'IA,
      partait comme une demande d'achat) :
      - une réclamation lue par l'IA : c'est une personne qui la traite ;
@@ -280,7 +282,11 @@ const etapeContact = async (d, crm, conf = {}) => {
     if ((rc.action === "creer" || (rc.action === "impossible" && !rc.par)) && dos && dos.contact_id && crm.contact) {
       const ex = await crm.contact(dos.contact_id).catch((e) => { rc.trace.push("fiche du dossier illisible : " + e.message); return null; });
       const courriel = (v) => String(v || "").trim().toLowerCase();
-      if (ex && (!c.email || [ex.email, ...(ex.emails || [])].some((x) => courriel(x) === courriel(c.email)) ||
+      /* rappel d'une demande déjà ouverte (objet inconnu) : la première fois le portail ne donnait que son adresse relais, cette fois la vraie.
+         Même téléphone que la fiche du dossier : même personne, pas de deuxième fiche */
+      const fin9 = (v) => String(v || "").replace(/\D/g, "").slice(-9), t9 = fin9(c.telephone);
+      const memeTel = !!r.objet_inconnu && t9.length === 9 && !!ex && [ex.telephone, ex.mobile, ...(ex.telephones || [])].some((x) => fin9(x) === t9);
+      if (ex && (memeTel || !c.email || [ex.email, ...(ex.emails || [])].some((x) => courriel(x) === courriel(c.email)) ||
         (dos.relais && c.email_relais && courriel(c.email) === courriel(c.email_relais) && courriel(c.email) === courriel(dos.relais))))
         rc = { contact: ex, action: "mettre_a_jour", par: "dossier", trace: rc.trace.concat("contact repris du dossier") };
       else if (!ex) rc = { contact: null, action: "impossible", par: "recherche_dossier", trace: rc.trace };

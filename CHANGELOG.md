@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 2.35.4
+
+### Corrigé
+- Leads : un portail connu qui envoie un contact sous un objet nouveau n'est plus écarté en silence. Si le mail annonce une personne et donne un moyen de la joindre, il est traité : relance au négociateur quand la personne est déjà suivie, « à vérifier » sinon. Publicités, factures, rapports, recrutement, demandes RGPD, mails de notaires, mises en garde et objets exclus par le client restent écartés.
+- Leads, formes maintenant lues comme les autres contacts : Bien'ici (« Un internaute vous a contacté »), CessionPME (« Contact sur l'annonce »), appels manqués de SeLoger et de Rightmove, Idealista (offre de prix, réponse d'un prospect à l'agence). Une « Réponse de… » d'Idealista qui double le premier message reste écartée.
+- Leads : rappel d'une demande déjà ouverte, avec la vraie adresse de la personne au lieu de l'adresse relais du premier mail et le même téléphone : la fiche du dossier est reprise, aucune deuxième fiche ni deuxième projet n'est créé. Une adresse déjà connue du CRM garde la priorité.
+
 ## 2.35.3
 
 ### Corrigé

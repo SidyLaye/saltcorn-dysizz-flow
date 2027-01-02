@@ -117,8 +117,16 @@ const PORTAILS = [
   },
   {
     id: "seloger", nom: "Se Loger", test: (d) => /seloger\.com$/.test(d),
-    nature: (o) => (/acquéreur est intéressé|internaute|locataire|contact/i.test(o) ? "lead" : /confier son projet/i.test(o) ? "recherche" : "non_lead"),
-    regles: ({ L, r, texte }) => {
+    nature: (o) => (/acquéreur est intéressé|internaute|locataire|contact|tenté de vous joindre/i.test(o) ? "lead" : /confier son projet/i.test(o) ? "recherche" : "non_lead"),
+    regles: ({ L, r, texte, o }) => {
+      /* appel manqué : un numéro et le numéro de l'annonce chez SeLoger, rien d'autre (le second numéro est celui de l'agence) */
+      if (/tenté de vous joindre/i.test(o)) {
+        const t = texte.match(/appel manqué du\s*(?:tel:\+*)?\s*(\+?\d[\d .]{7,})/i), a = texte.match(/votre annonce\s*\(\s*([\w-]*\d[\w-]*)\s*\)/i);
+        for (const k of Object.keys(r.contact)) delete r.contact[k]; delete r.bien.reference;
+        if (t) r.contact.telephone = t[1].trim(); if (a) r.bien.reference_portail = a[1];
+        r.appel_manque = true; r.message = "Appel manqué : le prospect a tenté de joindre l'agence par téléphone (SeLoger).";
+        return;
+      }
       const n = texte.match(/^(.+?) s'intéresse à ce/m);
       if (n) { r.contact.nom_complet = n[1].replace(/e-?mail\s*:?.*$/i, "").trim(); delete r.contact.nom; delete r.contact.prenom; }
       const i = L.findIndex((l) => /^ref\. de/i.test(l));
@@ -242,7 +250,7 @@ const PORTAILS = [
   },
   {
     id: "bienici", nom: "BIEN ICI", test: (d) => /bienici\.com$/.test(d),
-    nature: (o) => (/contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter/i.test(o) ? "lead" : ESTIMATION_BIENICI.test(o) ? "estimation" : "non_lead"),
+    nature: (o) => (/contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter|internaute vous a contact/i.test(o) ? "lead" : ESTIMATION_BIENICI.test(o) ? "estimation" : "non_lead"),
     regles: ({ L, o, texte, liens, r }) => {
       /* demande d'estimation : le bien est celui de la personne, pas un des nôtres ; l'évaluation de Bien'ici n'est donc pas gardée comme prix.
          Les lignes arrivent collées (« …du prospectClaire MARTINTéléphone : ») et la commune peut être à la ligne après le code postal */
@@ -260,6 +268,12 @@ const PORTAILS = [
       }
       const appel = (o + "\n" + texte).match(/(?:rappelez-le au|pouvez le rappeler à ce numéro\s*:?)\s*([+\d][\d .]{8,})/i);
       if (appel) { r.contact.telephone = appel[1].trim(); r.appel_manque = true; if (!r.message) r.message = "Appel manqué : le prospect a tenté de joindre l'agence par téléphone (Bien'ici)."; }
+      /* « Un internaute vous a contacté depuis Bien'ici » : sans annonce ; message et nom sont collés à leur titre */
+      if (/internaute vous a contact/i.test(o)) {
+        const q = texte.match(/voici ses coordonnées\s*([^\n:]{2,60}?)\s*(?:téléphone|e-?mail)\s*:/i), m = texte.match(/voici son message\s*:?\s*([\s\S]+?)\s*voici ses coordonnées/i);
+        if (q) { r.contact.nom_complet = q[1].trim(); delete r.contact.nom; delete r.contact.prenom; }
+        if (m) r.message = m[1].trim();
+      }
       if (/locataire/i.test(o)) r.projet = "location";
       const a = o.match(/annonce\s+([\w-]+)\s+à\s+(.+)$/i); if (a) { r.bien.reference = a[1]; r.bien.ville = a[2].trim(); }
       /* at_id_compte=immo-facile-405876 : c'est le compte (l'agence) chez Bien'ici, pas le bien */
@@ -334,8 +348,15 @@ const PORTAILS = [
     },
   },
   {
-    id: "rightmove", nom: "RIGHTMOVE", test: (d) => /rightmove\.co\.uk$/.test(d), nature: (o) => (/lead|enquiry/i.test(o) ? "lead" : "non_lead"),
-    regles: ({ texte, r }) => {
+    id: "rightmove", nom: "RIGHTMOVE", test: (d) => /rightmove\.co\.uk$/.test(d), nature: (o) => (/lead|enquiry|missed call/i.test(o) ? "lead" : "non_lead"),
+    regles: ({ texte, r, o }) => {
+      if (/missed call/i.test(o)) {
+        const t = (o + "\n" + texte).match(/(?:missed call from|telephone lead at .{5,60}? from)\s*(\+?\d[\d ]{7,})/i);
+        for (const k of Object.keys(r.contact)) delete r.contact[k]; delete r.bien.reference;
+        if (t) r.contact.telephone = t[1].trim();
+        r.appel_manque = true; r.message = "Appel manqué : le prospect a tenté de joindre l'agence par téléphone (Rightmove).";
+        return;
+      }
       const a = texte.match(/^address:\s*(.+)$/im); if (a) { const p = a[1].split(","); r.bien.ville = p[p.length - 1].trim(); }
       const b = texte.match(/^bedrooms:\s*(\d+)/im); if (b) r.bien.chambres = +b[1];
       const t = texte.match(/^type:\s*(.+)$/im); if (t) r.bien.type = V.typeBien(t[1]);
@@ -386,15 +407,17 @@ const PORTAILS = [
       const pr = L.find((l) => /\d[\d  .]*\s*€/.test(l)); if (pr) r.bien.prix = V.prix(pr);
       const lc = texte.match(/🗺️?\s*([^\n(]+?)\s*\((\d{5})\)/u); if (lc) { r.bien.ville = lc[1].trim(); r.bien.code_postal = lc[2]; }
     } },
-  { id: "cessionpme", nom: "CessionPME", test: (d) => /cessionpme\.com$/.test(d), nature: (o) => (/prise de contact/i.test(o) ? "lead" : "non_lead"),
+  { id: "cessionpme", nom: "CessionPME", test: (d) => /cessionpme\.com$/.test(d), nature: (o) => (/prise de contact|contact sur l.annonce/i.test(o) ? "lead" : "non_lead"),
     regles: ({ o, texte, r }) => {
       const ref = (o.match(/référence\s+CessionPME\s+([\w-]+)/i) || texte.match(/référence\s+CessionPME\s+([\w-]+)/i) || [])[1]; if (ref) r.bien.reference = ref;
-      const n = texte.match(/Monsieur ou Madame\s+(.+?)\s*\(/i); if (n) r.contact.nom_complet = n[1].trim();
+      const n = texte.match(/Monsieur ou Madame\s+([^\n(]+?)\s*(?:\(|\n|Email)/i); if (n) r.contact.nom_complet = n[1].trim();
       const e = texte.match(/Email\s*:\s*(\S+@\S+)/i); if (e) r.contact.email = V.email(e[1]);
       const t = texte.match(/t[ée]l[ée]phone\s*:\s*(\+?[\d .]{8,})/i); if (t) r.contact.telephone = t[1].trim();
-      const pr = texte.match(/Prix de vente\s+([\d  .]+)\s*€/i); if (pr) r.bien.prix = V.prix(pr[1] + " €");
-      const sf = texte.match(/Surface\s+([\d  .,]+)\s*m/i); if (sf) r.bien.surface = V.surface(sf[1] + " m²");
-      const lo = texte.match(/Localisation\s+(.+)/i); if (lo) r.bien.ville = lo[1].trim().slice(0, 60);
+      const pr = texte.match(/Prix de vente\s*([\d  .]+)\s*€/i); if (pr) r.bien.prix = V.prix(pr[1] + " €");
+      const sf = texte.match(/Surface\s*([\d  .,]+)\s*m/i); if (sf) r.bien.surface = V.surface(sf[1] + " m²");
+      /* le rappel de l'annonce arrive parfois collé : « LocalisationLectoureSurface350 m²Prix de vente404 260 € » */
+      const lo = texte.match(/Localisation\s*(\S[^\n]*?)\s*(?=Surface\s*\d|Prix de vente|Description|\n|$)/i); if (lo) r.bien.ville = lo[1].trim().slice(0, 60);
+      const ms = texte.match(/envoie le message suivant\s*:\s*([\s\S]+?)\s*Pour consulter l.historique/i); if (ms) r.message = ms[1].trim();
     } },
   { id: "huisenaanbod", nom: "HUISenAANBOD.nl", test: (d) => /huisenaanbod\.nl$/.test(d), nature: (o, t) => (/#naamaanvrager|#vraag|#adv_details/i.test(t) ? "non_lead" : "lead") },
   { id: "kyero", nom: "KYERO", test: (d) => /kyero\.com$/.test(d),
@@ -424,11 +447,16 @@ const PORTAILS = [
       const ref = o.match(/\(\s*([\w-]*\d[\w-]*)\s*\)\s*'?\s*(?:by\b|$)/i); if (ref) r.bien.reference = ref[1];
       const id = cherche(L, /^id\s*:\s*(\d+)\s*$/i); if (id && !r.bien.reference_portail) r.bien.reference_portail = id[1];
     } },
-  { id: "idealista", nom: "Idealista", test: (d) => /idealista\.(fr|com)$/.test(d), nature: (o) => (/contact|message|demande|intéress/i.test(o) && !/compte|mot de passe|bienvenue/i.test(o) ? "lead" : "non_lead"),
-    regles: ({ L, o, r }) => {
-      const n = o.match(/message de (.+?) concernant/i); if (n) { r.contact.nom_complet = n[1]; delete r.contact.nom; delete r.contact.prenom; }
+  { id: "idealista", nom: "Idealista", test: (d) => /idealista\.(fr|com)$/.test(d), /* « Réponse de X » arrive à la même seconde que « Nouveau message de X » : c'est le même message, sauf si l'agence a déjà écrit
+       (« Votre dernier message : »), alors le prospect répond vraiment */
+    double: (o) => /^\W*r[ée]ponse de .+ concernant/i.test(o),
+    nature: (o, t) => (/^\W*r[ée]ponse de .+ concernant/i.test(o) ? (/votre dernier\s+message\s*:/i.test(t) ? "relance" : "non_lead")
+      : /contact|message|demande|intéress|nouvelle offre de/i.test(o) && !/compte|mot de passe|bienvenue/i.test(o) ? "lead" : "non_lead"),
+    regles: ({ L, o, r, texte }) => {
+      const n = o.match(/(?:message|r[ée]ponse|offre) de (.+?) (?:concernant|pour votre)/i); if (n) { r.contact.nom_complet = n[1]; delete r.contact.nom; delete r.contact.prenom; }
       const e = L.findIndex((l) => { const m = V.email(l); return m && !/idealista\./i.test(m.split("@")[1] || ""); }); if (e >= 0) { r.contact.email = V.email(L[e]); const f = L.slice(e + 1).findIndex((l) => /^(réponse depuis|réf\.|code de l)/i.test(l)); r.message = L.slice(e + 1, f >= 0 ? e + 1 + f : e + 8).join("\n"); }
       const t = L.find((l) => /^\+?[\d ]{9,}/.test(l)); if (t) r.contact.telephone = t.replace(/\[.*$/, "");
+      const rep = texte.match(/messages de [\s\S]{2,80}?nouveaux\s*\n([\s\S]+?)\nr[ée]pondre\n/i); if (rep) r.message = rep[1].trim();
       const pr = L.find((l) => /^[\d.  ]+\s*€$/.test(l)); if (pr) r.bien.prix = V.prix(pr);
       const a = o.match(/réf\.\s*:\s*(\w+),\s*([^,]+?)\s*-\s*.*,\s*([^,]+)$/i); if (a) { r.bien.reference = a[1]; r.bien.type = V.typeBien(a[2]); r.bien.ville = a[3].trim(); }
     } },
@@ -539,6 +567,7 @@ const declare = (p) => {
   return {
     id: p.id || "declare_" + (tout[0] || "x").replace(/\W+/g, "_"), nom: p.nom || tout[0], declare: true, libelles: p.libelles || null,
     test: (d, o, a) => dom_.some((x) => d === x || d.endsWith("." + x)) || (!!a && adr.includes(a)),
+    exclu: (o) => non.some((r) => r.test(o)),
     nature: (o) => (non.some((r) => r.test(o)) ? "non_lead" : !oui.length || oui.some((r) => r.test(o)) ? p.nature || "lead" : "non_lead"),
     regles: ref ? ({ o, texte, r }) => { const m = (o + "\n" + texte).match(ref); if (m && !r.bien.reference) r.bien.reference = (m[1] || m[0]).trim(); } : undefined,
   };

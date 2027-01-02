@@ -169,6 +169,25 @@ const nettoyerNoms = (c = {}) => {
   return c;
 };
 
+/* Un mail dit-il « quelqu'un vous a contacté, voici comment le joindre » ? Rend { email, telephone } ou null.
+   Il faut les deux : une phrase qui annonce une personne, et UNE personne à joindre (ni le portail, ni l'agence, ni une liste).
+   Sert de filet quand l'objet d'un portail n'est pas reconnu : sans lui, un nouvel objet fait perdre les leads sans que personne le voie. */
+const ANNONCE = /(vous a(?:vait)? (?:été )?(?:contact|écrit|appel|demand|laiss|envoy|adress|sollicit)|(?:tent[ée]|essay[ée]) de vous (?:joindre|contacter|appeler)|(?:ses|les) coordonn[ée]es|coordonn[ée]es (?:du|de la|de votre) (?:prospect|contact|client|personne|internaute|demandeur|acqu[ée]reur|vendeur)|prise de contact concernant|(?:souhaite|voudrait|aimerait) (?:être (?:recontact|contact|rappel)|visiter|vendre|acheter|faire estimer)|(?:has|have) (?:contacted|requested|enquired|sent you)|missed (?:a )?(?:telephone |phone )?(?:call|lead)|would like (?:to (?:visit|view|be contacted|buy|sell)|more (?:info|details))|message (?:du|de votre) client|customer message|recontacter|rappelez-l)/i;
+/* l'objet seul : le pied de page d'un vrai contact parle souvent de données personnelles */
+const JAMAIS = /rgpd|exercice de droit|recrut|candidat|alternance|facture|invoice|r[ée]capitulatif|rapport|newsletter|webinai?re?|ne r[ée]pondez (?:pas|surtout)|arnaque|frauduleu|mot de passe|password|abonnement/i;
+const personneAJoindre = (texte, objet, mail, domAgence) => {
+  if (/(^|\.)notaires\.fr$/.test(dom(mail.expediteur))) return null;   /* l'étude parle d'une vente en cours */
+  if (JAMAIS.test(objet) || /ne r[ée]pondez surtout pas|tentative d.arnaque/i.test(texte) || !ANNONCE.test(objet + "\n" + texte)) return null;
+  const racine = (x) => String(x || "").toLowerCase().split(".").slice(-2).join("."), exp = racine(dom(mail.expediteur)), corps = texte.slice(0, 12000);
+  const mails = [...new Set((corps.match(/[\w.+-]+@[\w-]+\.[\w.-]*\w/g) || []).map((x) => V.email(x)).filter(Boolean))]
+    .filter((x) => { const d = x.split("@")[1]; return racine(d) !== exp && !domAgence.some((a) => d === a || d.endsWith("." + a)) && !GENERIQUES.test(x) && !RELAIS.test(x); });
+  /* le téléphone : sous un libellé, ou juste après « joindre / rappeler / appel de » ; celui d'un pied de page n'a ni l'un ni l'autre */
+  const tels = [...new Set([...corps.matchAll(/(?:t[ée]l(?:[ée]phone)?\.?|phone|mobile|portable|(?:joindre|contacter)(?: directement)?(?: au)?|rappele[rz][^\d+\n]{0,40}|appel manqu[ée] d[ue]|call from|lead at .{5,60}? from)\s*[:(]?\s*(?:tel:\+*)?\s*(\+?\(?\d[\d .()-]{7,18}\d)/gi)].map((m) => V.telephone(m[1])).filter(Boolean))];
+  if (!mails.length && !tels.length) return null;
+  if (mails.length > 2 || tels.length > 3) return null;   /* un relevé, pas une personne */
+  return { email: mails[0] || null, telephone: tels[0] || null };
+};
+
 const extraire = (mail, conf = {}) => {
   const texte = texteMail({ texte: mail.texte ?? mail.corps_texte, html: mail.html ?? mail.corps_html });
   const liens = lesLiens({ texte: mail.texte ?? mail.corps_texte, html: mail.html ?? mail.corps_html });
@@ -207,6 +226,11 @@ const extraire = (mail, conf = {}) => {
     const coord = couples.some((x) => (x.champ === "email" && V.email(x.valeur) && V.email(x.valeur) !== exp) || (x.champ === "telephone" && V.telephone(x.valeur)));
     const bien = couples.some((x) => ["reference", "id_crm", "prix", "ville", "code_postal", "surface"].includes(x.champ) && x.valeur);
     if (coord && bien) { r.nature = "lead"; r.nature_corrigee = "objet inconnu du portail, mais coordonnées du prospect et bien présents"; }
+    /* Même idée quand le bien manque ou que la mise en page n'est pas lisible ligne à ligne : quelqu'un est à rappeler, une personne
+       de l'agence doit le voir. Jamais écarté en silence (estimations Bien'ici, formulaires des sites du 13/12, appels manqués…).
+       Un objet que le client a lui-même déclaré sans intérêt reste écarté ; un double signalé par la règle du portail aussi. */
+    const q = r.nature === "non_lead" && !(p.exclu && p.exclu(objet)) && !(p.double && p.double(objet)) && personneAJoindre(texte, objet, mail, domAgence);
+    if (q) { r.nature = "lead"; r.objet_inconnu = q; r.nature_corrigee = "objet inconnu du portail, mais une personne y demande à être rappelée"; }
   }
   if (!["non_lead", "interne", "auto_reponse"].includes(r.nature)) depuisFiche(r, couples, L);
   if (p && p.regles && r.nature !== "non_lead") {
@@ -215,7 +239,8 @@ const extraire = (mail, conf = {}) => {
     if (r.message && !r.preuves.message) r.preuves.message = "portail:" + p.id;
   }
   /* règle propre au portail, appliquée une fois le mail lu (ex. création de compte : lead seulement avec client ET bien) */
-  if (p && p.valider && r.nature !== "non_lead") { try { const n = p.valider({ o: objet, r }); if (n) r.nature = n; } catch (e) { r.erreur_regle = e.message; } }
+  if (r.objet_inconnu) for (const k of ["email", "telephone"]) if (r.objet_inconnu[k]) { r.contact[k] = r.objet_inconnu[k]; r.preuves["contact." + k] = "personne à joindre"; }
+  if (p && p.valider && !r.objet_inconnu && r.nature !== "non_lead") { try { const n = p.valider({ o: objet, r }); if (n) r.nature = n; } catch (e) { r.erreur_regle = e.message; } }
 
   /* Mail direct d'un particulier : la référence est souvent dans l'objet (« Réf. 12018360189 », « Monesties #32682 »). */
   if (r.nature === "reponse_campagne") { poser(r, "contact.email", V.email(mail.expediteur), "expediteur"); if (!r.message) { r.message = corps.split("\n").slice(0, 40).join("\n"); r.preuves.message = "corps"; } }
@@ -279,7 +304,9 @@ const extraire = (mail, conf = {}) => {
   if (["lead", "relance", "direct"].includes(r.nature)) {
     if (!r.bien.reference) {
       const re = /(?:\br[ée]f(?:[ée]rence)?\b|\bref\b)\.?\s*(?:de l.annonce|n°|no\.?)?\s*:?\s*\[?\s*([A-Z]{0,4}-?\d[\w-]{2,})/i;
-      const m = objet.match(re) || corps.match(re) || corps.match(/\[(\d{3,})\]\s*-/);
+      /* « Firm Reference No. 491645 » : numéro d'enregistrement du portail anglais, pas un bien */
+      const lu = corps.replace(/firm reference no\.?\s*\d+/gi, "");
+      const m = objet.match(re) || lu.match(re) || lu.match(/\[(\d{3,})\]\s*-/);
       if (m) poser(r, "bien.reference", m[1], "motif:reference");
     }
     if (!r.bien.id_crm) for (const motif of conf.id_crm_liens || []) {

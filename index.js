@@ -1,4 +1,4 @@
-/* dysizz-flow 2.35.3 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
+/* dysizz-flow 2.35.4 — FICHIER GÉNÉRÉ par tools/build.mjs depuis src/. Ne pas modifier à la main. */
 "use strict";
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __commonJS = (cb, mod) => function __require() {
@@ -10,7 +10,7 @@ var require_core = __commonJS({
   "src/core.js"(exports2, module2) {
     "use strict";
     var PLUGIN2 = "dysizz-flow";
-    var VERSION2 = true ? "2.35.3" : "dev";
+    var VERSION2 = true ? "2.35.4" : "dev";
     var isAdmin = (req) => !!(req && req.user && req.user.role_id === 1);
     var esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
     var denied = (res) => {
@@ -92825,8 +92825,18 @@ var require_portails = __commonJS({
         id: "seloger",
         nom: "Se Loger",
         test: (d) => /seloger\.com$/.test(d),
-        nature: (o) => /acquéreur est intéressé|internaute|locataire|contact/i.test(o) ? "lead" : /confier son projet/i.test(o) ? "recherche" : "non_lead",
-        regles: ({ L, r, texte }) => {
+        nature: (o) => /acquéreur est intéressé|internaute|locataire|contact|tenté de vous joindre/i.test(o) ? "lead" : /confier son projet/i.test(o) ? "recherche" : "non_lead",
+        regles: ({ L, r, texte, o }) => {
+          if (/tenté de vous joindre/i.test(o)) {
+            const t = texte.match(/appel manqué du\s*(?:tel:\+*)?\s*(\+?\d[\d .]{7,})/i), a = texte.match(/votre annonce\s*\(\s*([\w-]*\d[\w-]*)\s*\)/i);
+            for (const k2 of Object.keys(r.contact)) delete r.contact[k2];
+            delete r.bien.reference;
+            if (t) r.contact.telephone = t[1].trim();
+            if (a) r.bien.reference_portail = a[1];
+            r.appel_manque = true;
+            r.message = "Appel manqu\xE9 : le prospect a tent\xE9 de joindre l'agence par t\xE9l\xE9phone (SeLoger).";
+            return;
+          }
           const n = texte.match(/^(.+?) s'intéresse à ce/m);
           if (n) {
             r.contact.nom_complet = n[1].replace(/e-?mail\s*:?.*$/i, "").trim();
@@ -93021,7 +93031,7 @@ var require_portails = __commonJS({
         id: "bienici",
         nom: "BIEN ICI",
         test: (d) => /bienici\.com$/.test(d),
-        nature: (o) => /contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter/i.test(o) ? "lead" : ESTIMATION_BIENICI.test(o) ? "estimation" : "non_lead",
+        nature: (o) => /contact .*acquéreur|contact prospect|contact vendeur|contact candidat|contact bailleur|locataire|tenté de vous contacter|internaute vous a contact/i.test(o) ? "lead" : ESTIMATION_BIENICI.test(o) ? "estimation" : "non_lead",
         regles: ({ L, o, texte, liens, r }) => {
           if (ESTIMATION_BIENICI.test(o)) {
             const plat = texte.replace(/\s+/g, " "), champ = (re2) => {
@@ -93049,6 +93059,15 @@ var require_portails = __commonJS({
             r.contact.telephone = appel[1].trim();
             r.appel_manque = true;
             if (!r.message) r.message = "Appel manqu\xE9 : le prospect a tent\xE9 de joindre l'agence par t\xE9l\xE9phone (Bien'ici).";
+          }
+          if (/internaute vous a contact/i.test(o)) {
+            const q = texte.match(/voici ses coordonnées\s*([^\n:]{2,60}?)\s*(?:téléphone|e-?mail)\s*:/i), m2 = texte.match(/voici son message\s*:?\s*([\s\S]+?)\s*voici ses coordonnées/i);
+            if (q) {
+              r.contact.nom_complet = q[1].trim();
+              delete r.contact.nom;
+              delete r.contact.prenom;
+            }
+            if (m2) r.message = m2[1].trim();
           }
           if (/locataire/i.test(o)) r.projet = "location";
           const a = o.match(/annonce\s+([\w-]+)\s+à\s+(.+)$/i);
@@ -93176,8 +93195,17 @@ var require_portails = __commonJS({
         id: "rightmove",
         nom: "RIGHTMOVE",
         test: (d) => /rightmove\.co\.uk$/.test(d),
-        nature: (o) => /lead|enquiry/i.test(o) ? "lead" : "non_lead",
-        regles: ({ texte, r }) => {
+        nature: (o) => /lead|enquiry|missed call/i.test(o) ? "lead" : "non_lead",
+        regles: ({ texte, r, o }) => {
+          if (/missed call/i.test(o)) {
+            const t2 = (o + "\n" + texte).match(/(?:missed call from|telephone lead at .{5,60}? from)\s*(\+?\d[\d ]{7,})/i);
+            for (const k of Object.keys(r.contact)) delete r.contact[k];
+            delete r.bien.reference;
+            if (t2) r.contact.telephone = t2[1].trim();
+            r.appel_manque = true;
+            r.message = "Appel manqu\xE9 : le prospect a tent\xE9 de joindre l'agence par t\xE9l\xE9phone (Rightmove).";
+            return;
+          }
           const a = texte.match(/^address:\s*(.+)$/im);
           if (a) {
             const p = a[1].split(",");
@@ -93299,22 +93327,24 @@ var require_portails = __commonJS({
         id: "cessionpme",
         nom: "CessionPME",
         test: (d) => /cessionpme\.com$/.test(d),
-        nature: (o) => /prise de contact/i.test(o) ? "lead" : "non_lead",
+        nature: (o) => /prise de contact|contact sur l.annonce/i.test(o) ? "lead" : "non_lead",
         regles: ({ o, texte, r }) => {
           const ref = (o.match(/référence\s+CessionPME\s+([\w-]+)/i) || texte.match(/référence\s+CessionPME\s+([\w-]+)/i) || [])[1];
           if (ref) r.bien.reference = ref;
-          const n = texte.match(/Monsieur ou Madame\s+(.+?)\s*\(/i);
+          const n = texte.match(/Monsieur ou Madame\s+([^\n(]+?)\s*(?:\(|\n|Email)/i);
           if (n) r.contact.nom_complet = n[1].trim();
           const e = texte.match(/Email\s*:\s*(\S+@\S+)/i);
           if (e) r.contact.email = V.email(e[1]);
           const t = texte.match(/t[ée]l[ée]phone\s*:\s*(\+?[\d .]{8,})/i);
           if (t) r.contact.telephone = t[1].trim();
-          const pr = texte.match(/Prix de vente\s+([\d  .]+)\s*€/i);
+          const pr = texte.match(/Prix de vente\s*([\d  .]+)\s*€/i);
           if (pr) r.bien.prix = V.prix(pr[1] + " \u20AC");
-          const sf = texte.match(/Surface\s+([\d  .,]+)\s*m/i);
+          const sf = texte.match(/Surface\s*([\d  .,]+)\s*m/i);
           if (sf) r.bien.surface = V.surface(sf[1] + " m\xB2");
-          const lo = texte.match(/Localisation\s+(.+)/i);
+          const lo = texte.match(/Localisation\s*(\S[^\n]*?)\s*(?=Surface\s*\d|Prix de vente|Description|\n|$)/i);
           if (lo) r.bien.ville = lo[1].trim().slice(0, 60);
+          const ms = texte.match(/envoie le message suivant\s*:\s*([\s\S]+?)\s*Pour consulter l.historique/i);
+          if (ms) r.message = ms[1].trim();
         }
       },
       { id: "huisenaanbod", nom: "HUISenAANBOD.nl", test: (d) => /huisenaanbod\.nl$/.test(d), nature: (o, t) => /#naamaanvrager|#vraag|#adv_details/i.test(t) ? "non_lead" : "lead" },
@@ -93399,9 +93429,12 @@ var require_portails = __commonJS({
         id: "idealista",
         nom: "Idealista",
         test: (d) => /idealista\.(fr|com)$/.test(d),
-        nature: (o) => /contact|message|demande|intéress/i.test(o) && !/compte|mot de passe|bienvenue/i.test(o) ? "lead" : "non_lead",
-        regles: ({ L, o, r }) => {
-          const n = o.match(/message de (.+?) concernant/i);
+        /* « Réponse de X » arrive à la même seconde que « Nouveau message de X » : c'est le même message, sauf si l'agence a déjà écrit
+        (« Votre dernier message : »), alors le prospect répond vraiment */
+        double: (o) => /^\W*r[ée]ponse de .+ concernant/i.test(o),
+        nature: (o, t) => /^\W*r[ée]ponse de .+ concernant/i.test(o) ? /votre dernier\s+message\s*:/i.test(t) ? "relance" : "non_lead" : /contact|message|demande|intéress|nouvelle offre de/i.test(o) && !/compte|mot de passe|bienvenue/i.test(o) ? "lead" : "non_lead",
+        regles: ({ L, o, r, texte }) => {
+          const n = o.match(/(?:message|r[ée]ponse|offre) de (.+?) (?:concernant|pour votre)/i);
           if (n) {
             r.contact.nom_complet = n[1];
             delete r.contact.nom;
@@ -93418,6 +93451,8 @@ var require_portails = __commonJS({
           }
           const t = L.find((l) => /^\+?[\d ]{9,}/.test(l));
           if (t) r.contact.telephone = t.replace(/\[.*$/, "");
+          const rep = texte.match(/messages de [\s\S]{2,80}?nouveaux\s*\n([\s\S]+?)\nr[ée]pondre\n/i);
+          if (rep) r.message = rep[1].trim();
           const pr = L.find((l) => /^[\d.  ]+\s*€$/.test(l));
           if (pr) r.bien.prix = V.prix(pr);
           const a = o.match(/réf\.\s*:\s*(\w+),\s*([^,]+?)\s*-\s*.*,\s*([^,]+)$/i);
@@ -93589,6 +93624,7 @@ var require_portails = __commonJS({
         declare: true,
         libelles: p.libelles || null,
         test: (d, o, a) => dom_.some((x) => d === x || d.endsWith("." + x)) || !!a && adr.includes(a),
+        exclu: (o) => non.some((r) => r.test(o)),
         nature: (o) => non.some((r) => r.test(o)) ? "non_lead" : !oui.length || oui.some((r) => r.test(o)) ? p.nature || "lead" : "non_lead",
         regles: ref ? ({ o, texte, r }) => {
           const m = (o + "\n" + texte).match(ref);
@@ -93950,6 +93986,21 @@ var require_extraire = __commonJS({
       if (c.nom || c.prenom) c.nom_complet = [c.prenom, c.nom].filter(Boolean).join(" ");
       return c;
     };
+    var ANNONCE = /(vous a(?:vait)? (?:été )?(?:contact|écrit|appel|demand|laiss|envoy|adress|sollicit)|(?:tent[ée]|essay[ée]) de vous (?:joindre|contacter|appeler)|(?:ses|les) coordonn[ée]es|coordonn[ée]es (?:du|de la|de votre) (?:prospect|contact|client|personne|internaute|demandeur|acqu[ée]reur|vendeur)|prise de contact concernant|(?:souhaite|voudrait|aimerait) (?:être (?:recontact|contact|rappel)|visiter|vendre|acheter|faire estimer)|(?:has|have) (?:contacted|requested|enquired|sent you)|missed (?:a )?(?:telephone |phone )?(?:call|lead)|would like (?:to (?:visit|view|be contacted|buy|sell)|more (?:info|details))|message (?:du|de votre) client|customer message|recontacter|rappelez-l)/i;
+    var JAMAIS = /rgpd|exercice de droit|recrut|candidat|alternance|facture|invoice|r[ée]capitulatif|rapport|newsletter|webinai?re?|ne r[ée]pondez (?:pas|surtout)|arnaque|frauduleu|mot de passe|password|abonnement/i;
+    var personneAJoindre = (texte, objet, mail, domAgence) => {
+      if (/(^|\.)notaires\.fr$/.test(dom(mail.expediteur))) return null;
+      if (JAMAIS.test(objet) || /ne r[ée]pondez surtout pas|tentative d.arnaque/i.test(texte) || !ANNONCE.test(objet + "\n" + texte)) return null;
+      const racine = (x) => String(x || "").toLowerCase().split(".").slice(-2).join("."), exp = racine(dom(mail.expediteur)), corps = texte.slice(0, 12e3);
+      const mails = [...new Set((corps.match(/[\w.+-]+@[\w-]+\.[\w.-]*\w/g) || []).map((x) => V.email(x)).filter(Boolean))].filter((x) => {
+        const d = x.split("@")[1];
+        return racine(d) !== exp && !domAgence.some((a) => d === a || d.endsWith("." + a)) && !GENERIQUES.test(x) && !RELAIS.test(x);
+      });
+      const tels = [...new Set([...corps.matchAll(/(?:t[ée]l(?:[ée]phone)?\.?|phone|mobile|portable|(?:joindre|contacter)(?: directement)?(?: au)?|rappele[rz][^\d+\n]{0,40}|appel manqu[ée] d[ue]|call from|lead at .{5,60}? from)\s*[:(]?\s*(?:tel:\+*)?\s*(\+?\(?\d[\d .()-]{7,18}\d)/gi)].map((m) => V.telephone(m[1])).filter(Boolean))];
+      if (!mails.length && !tels.length) return null;
+      if (mails.length > 2 || tels.length > 3) return null;
+      return { email: mails[0] || null, telephone: tels[0] || null };
+    };
     var extraire = (mail, conf = {}) => {
       const texte = texteMail({ texte: mail.texte ?? mail.corps_texte, html: mail.html ?? mail.corps_html });
       const liens = lesLiens({ texte: mail.texte ?? mail.corps_texte, html: mail.html ?? mail.corps_html });
@@ -93989,6 +94040,12 @@ var require_extraire = __commonJS({
           r.nature = "lead";
           r.nature_corrigee = "objet inconnu du portail, mais coordonn\xE9es du prospect et bien pr\xE9sents";
         }
+        const q = r.nature === "non_lead" && !(p.exclu && p.exclu(objet)) && !(p.double && p.double(objet)) && personneAJoindre(texte, objet, mail, domAgence);
+        if (q) {
+          r.nature = "lead";
+          r.objet_inconnu = q;
+          r.nature_corrigee = "objet inconnu du portail, mais une personne y demande \xE0 \xEAtre rappel\xE9e";
+        }
       }
       if (!["non_lead", "interne", "auto_reponse"].includes(r.nature)) depuisFiche(r, couples, L);
       if (p && p.regles && r.nature !== "non_lead") {
@@ -94000,7 +94057,13 @@ var require_extraire = __commonJS({
         for (const k of ["contact", "bien"]) for (const [c2, v] of Object.entries(r[k])) if (v !== null && v !== void 0 && v !== "" && c2 !== "surface_titre" && !r.preuves[k + "." + c2]) r.preuves[k + "." + c2] = "portail:" + p.id;
         if (r.message && !r.preuves.message) r.preuves.message = "portail:" + p.id;
       }
-      if (p && p.valider && r.nature !== "non_lead") {
+      if (r.objet_inconnu) {
+        for (const k of ["email", "telephone"]) if (r.objet_inconnu[k]) {
+          r.contact[k] = r.objet_inconnu[k];
+          r.preuves["contact." + k] = "personne \xE0 joindre";
+        }
+      }
+      if (p && p.valider && !r.objet_inconnu && r.nature !== "non_lead") {
         try {
           const n = p.valider({ o: objet, r });
           if (n) r.nature = n;
@@ -94097,7 +94160,8 @@ var require_extraire = __commonJS({
       if (["lead", "relance", "direct"].includes(r.nature)) {
         if (!r.bien.reference) {
           const re = /(?:\br[ée]f(?:[ée]rence)?\b|\bref\b)\.?\s*(?:de l.annonce|n°|no\.?)?\s*:?\s*\[?\s*([A-Z]{0,4}-?\d[\w-]{2,})/i;
-          const m = objet.match(re) || corps.match(re) || corps.match(/\[(\d{3,})\]\s*-/);
+          const lu = corps.replace(/firm reference no\.?\s*\d+/gi, "");
+          const m = objet.match(re) || lu.match(re) || lu.match(/\[(\d{3,})\]\s*-/);
           if (m) poser(r, "bien.reference", m[1], "motif:reference");
         }
         if (!r.bien.id_crm) for (const motif of conf.id_crm_liens || []) {
@@ -96133,7 +96197,7 @@ var require_traiter = __commonJS({
         if (actifs(conf).commentaire && dos.contact_id && dos.recherche_id) d.actions.push({ op: "majRecherche", contact: dos.contact_id, id: dos.recherche_id, donnees: { comment: C.commentaire(tous, conf.commentaire || {}) } });
         return fin();
       }
-      if (["inconnu", "reponse_campagne", "direct"].includes(r.nature) && connus.length && conv.role === "prospect") {
+      if ((["inconnu", "reponse_campagne", "direct"].includes(r.nature) && conv.role === "prospect" || r.objet_inconnu) && connus.length) {
         const dos = choisirDossier(connus, { references: cles.references, relais: cles.relais });
         if (dos) {
           r.nature = "relance";
@@ -96164,6 +96228,7 @@ var require_traiter = __commonJS({
         return fin();
       }
       if (r.suspect) d.motifs.push("\xE0 v\xE9rifier : " + r.suspect);
+      if (r.objet_inconnu && r.nature !== "relance") d.motifs.push(`\xE0 v\xE9rifier : ${r.portail_nom || r.portail} envoie un contact sous un objet inconnu`);
       if (r.reclamation) d.motifs.push("\xE0 v\xE9rifier : r\xE9clamation (lue par l'IA), \xE0 traiter par une personne");
       if (FIN_MANDAT.test(d.interne.texte_mail)) d.motifs.push("\xE0 v\xE9rifier : le mail vient d'un propri\xE9taire au sujet de son mandat (r\xE9vocation ou r\xE9siliation de mandat \xE9crite dans le mail), pas d'un acqu\xE9reur");
       else if (r.proprietaire_ecrit) d.motifs.push("\xE0 v\xE9rifier : le mail vient d'un propri\xE9taire au sujet de son bien ou de son mandat (lu par l'IA), pas d'un acqu\xE9reur");
@@ -96252,7 +96317,9 @@ var require_traiter = __commonJS({
             return null;
           });
           const courriel = (v) => String(v || "").trim().toLowerCase();
-          if (ex && (!c.email || [ex.email, ...ex.emails || []].some((x) => courriel(x) === courriel(c.email)) || dos.relais && c.email_relais && courriel(c.email) === courriel(c.email_relais) && courriel(c.email) === courriel(dos.relais)))
+          const fin9 = (v) => String(v || "").replace(/\D/g, "").slice(-9), t9 = fin9(c.telephone);
+          const memeTel = !!r.objet_inconnu && t9.length === 9 && !!ex && [ex.telephone, ex.mobile, ...ex.telephones || []].some((x) => fin9(x) === t9);
+          if (ex && (memeTel || !c.email || [ex.email, ...ex.emails || []].some((x) => courriel(x) === courriel(c.email)) || dos.relais && c.email_relais && courriel(c.email) === courriel(c.email_relais) && courriel(c.email) === courriel(dos.relais)))
             rc = { contact: ex, action: "mettre_a_jour", par: "dossier", trace: rc.trace.concat("contact repris du dossier") };
           else if (!ex) rc = { contact: null, action: "impossible", par: "recherche_dossier", trace: rc.trace };
         }
@@ -101373,7 +101440,7 @@ var require_package5 = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "dysizz-flow",
-      version: "2.35.3",
+      version: "2.35.4",
       description: "Blocs workflow pour Saltcorn (comme les n\xC3\u2026\xE2\u20AC\u0153uds n8n) : tables, transformations, API, RSS, IMAP, mail, notifications, Telegram, WhatsApp, IA, Redis, verrous\xC3\xA2\xE2\u201A\xAC\xC2\xA6 R\xC3\u0192\xC2\xA9glables sans code ou en code, atelier pour cr\xC3\u0192\xC2\xA9er ses blocs, mod\xC3\u0192\xC2\xA8les de workflows pr\xC3\u0192\xC2\xAAts \xC3\u0192\xC2\xA0 installer.",
       main: "index.js",
       author: "Sidy Laye",
